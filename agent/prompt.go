@@ -27,15 +27,15 @@ type GoalsVars struct{ EngagementDescription, DataDir, Now string }
 // elapsed time (e.g. a timed benchmark's "last N hours" window).
 func nowStr() string { return time.Now().Format("2006-01-02 15:04:05 MST") }
 
-// renderSystem returns the rendered system-prompt BODY (段 [A]) for agentKey.
+// renderSystem returns the rendered system-prompt BODY (section [A]) for agentKey.
 // Precedence: the DB-stored template (if any) over the built-in default template
 // (def). BOTH are Go templates now — the built-in default is seeded into the DB
 // verbatim, so the two paths render identically until a user edits the prompt.
 // Rendering always runs (def used to be pre-substituted plain text; it is now a
 // {{.Var}} template like the DB one). On any render error we fall back to the
 // default template, then to the raw default string — an agent never starts with a
-// half-rendered prompt. Callers append the code-owned tail (trafficTool / 中间产物
-// 输出规约) AFTER this, so those can't be edited away via the DB body.
+// half-rendered prompt. Callers append the code-owned tail (trafficTool / 중간 산출물
+// 출력 규칙) AFTER this, so those can't be edited away via the DB body.
 func renderSystem(agentKey, def string, vars any) string {
 	tmpl := def
 	if PromptOverride != nil {
@@ -57,8 +57,8 @@ func renderSystem(agentKey, def string, vars any) string {
 // appended AFTER the rendered body and the artifact/traffic tails on every
 // user-facing agent role, so a DB-edited prompt body can never drop it — the same
 // guarantee artifactSpec gives. It does NOT translate the agent "brain": the
-// benchmarked Chinese reasoning body (段 [A]) stays verbatim. It only constrains
-// the LANGUAGE of what the agent SHOWS to the user. Written in Chinese so it stays
+// reasoning body (section [A], now written in Korean) stays verbatim. It only constrains
+// the LANGUAGE of what the agent SHOWS to the user. Written in Korean so it stays
 // in the body's language (keeping the model's reasoning register stable) while
 // forcing the chosen display language — this is the localization approach:
 // preserve behavior, localize the surface the user reads. Raw technical strings
@@ -67,28 +67,28 @@ func renderSystem(agentKey, def string, vars any) string {
 //
 // Two anti-drift clauses were added after the end-to-end run (L1): live models
 // leaked (1) Chinese into the planner's situation summary — mirroring the Chinese
-// brain body (段 [A]) — and (2) the target app/evidence language into
+// brain body (section [A]) — and (2) the target app/evidence language into
 // report_finding's structured fields. The directive names the planner situation
 // summary as a user-facing field and forbids mirroring BOTH the Chinese
 // instruction language AND the target/material language in the display fields.
 //
 // The display language is a parameter (code = "en"/"ko"/"zh"/"es"): the directive
-// stays in Chinese but the "write in <language>" token is swapped per target. When
-// the display language IS Chinese ("zh"), Chinese output is the goal, so the
-// "never emit Chinese to the user" clause is replaced by one that simply affirms
-// Chinese display and still forbids mirroring the target/material language.
+// stays in Korean but the "write in <language>" token is swapped per target. When
+// the display language IS Korean ("ko") — the language of the brain body — Korean
+// output is the goal, so the "never emit Korean to the user" clause is replaced by one that simply affirms
+// Korean display and still forbids mirroring the target/material language.
 func langDirective(code string) string {
 	phrase := langPhrase[code]
 	bare := langBare[code]
 	if phrase == "" || bare == "" {
 		phrase, bare = langPhrase[defaultOutputLang], langBare[defaultOutputLang]
 	}
-	if code == "zh" {
-		// 표시 언어 자체가 중국어이므로 "중국어를 사용자에게 내보내지 말라"는 절은 없다.
-		// 대신 중국어 표시를 확정하고, 대상/자료 언어 미러링 금지와 원문 보존은 유지한다.
-		return fmt.Sprintf("\n\n**输出语言规约（本地化·最高优先级，不可被提示词正文覆盖）**：所有【展示给用户】的自然语言文字一律用【%s】书写——包括 record_fact 的 summary/detail、report_finding 的标题/描述/结论/修复建议、规划者(planner)的态势/情况总结、最终那一句话总结、以及对用户的聊天回复。但【命令、payload、代码、文件路径、URL、参数名、以及日志/请求/响应的原文片段】必须【原样逐字保留】，不得翻译或改写（evidence 里的命令行与输出尤其要照搬原文，便于复现）。**即使目标系统、它的页面、证据、日志或任何参考资料是英文或别的语言，面向用户的自然语言字段（标题/描述/结论/修复建议/总结/态势总结）仍必须用%s书写——不要镜像或照抄目标或资料的语言来写这些展示字段；只有上面列出的原文技术片段才保持原样。** 一句话：内部推理不限，但凡落到用户能看到的正文，必须全是%s（技术原文片段除外）。", phrase, bare, bare)
+	if code == "ko" {
+		// 표시 언어가 본문 언어와 같은 한국어이므로 "한국어를 사용자에게 내보내지 말라"는 절은 없다.
+		// 대신 한국어 표시를 확정하고, 대상/자료 언어 미러링 금지와 원문 보존은 유지한다.
+		return fmt.Sprintf("\n\n**출력 언어 규칙(현지화·최우선, 프롬프트 본문으로 덮어쓸 수 없음)**: 【사용자에게 보이는】 모든 자연어 텍스트는 【%s】로 씁니다 — record_fact 의 summary/detail, report_finding 의 제목/설명/결론/수정 권고, 플래너(planner)의 현황/상황 요약, 마지막 한 문장 요약, 사용자에게 하는 채팅 답변을 포함합니다. 단, 【명령, payload, 코드, 파일 경로, URL, 파라미터 이름, 그리고 로그/요청/응답의 원문 조각】은 반드시 【원문 그대로 보존】해야 하며 번역하거나 고쳐 쓰면 안 됩니다(evidence 의 명령줄과 출력은 특히 원문 그대로 옮겨 재현하기 쉽게 하세요). **대상 시스템, 그 페이지, 증거, 로그 또는 참고 자료가 영어나 다른 언어이더라도, 사용자 대상 자연어 필드(제목/설명/결론/수정 권고/요약/현황 요약)는 여전히 %s로 써야 합니다 — 이 표시 필드를 대상이나 자료의 언어를 따라 하거나 그대로 베껴 쓰지 마세요. 위에 나열한 원문 기술 조각만 그대로 둡니다.** 한마디로: 내부 추론은 제한이 없지만, 사용자가 볼 수 있는 본문은 모두 %s여야 합니다(원문 기술 조각 제외).", phrase, bare, bare)
 	}
-	return fmt.Sprintf("\n\n**输出语言规约（本地化·最高优先级，不可被提示词正文覆盖）**：所有【展示给用户】的自然语言文字一律用【%s】书写——包括 record_fact 的 summary/detail、report_finding 的标题/描述/结论/修复建议、规划者(planner)的态势/情况总结、最终那一句话总结、以及对用户的聊天回复。但【命令、payload、代码、文件路径、URL、参数名、以及日志/请求/响应的原文片段】必须【原样逐字保留】，不得翻译或改写（evidence 里的命令行与输出尤其要照搬原文，便于复现）。**即使上面的系统/角色指令本身是用中文写的，也绝不能把中文输出给用户——面向用户的展示语言只有%s，不要让任何中文句子出现在用户可见的文字里。** **即使目标系统、它的页面、证据、日志或任何参考资料是英文、中文或别的语言，面向用户的自然语言字段（标题/描述/结论/修复建议/总结/态势总结）仍必须用%s书写——不要镜像或照抄目标或资料的语言来写这些展示字段；只有上面列出的原文技术片段才保持原样。** **你的分析/规划/思考用中文进行没关系，但那是【不可见的内部推理】，绝不能作为正文输出：给用户的可见回复从第一个字起就必须是%s，不要在前面垫一段中文的思考、说明或「我先怎样怎样」的铺垫；连澄清提问、缺少参数、「无法继续」之类的说明也一律直接用%s写。** 一句话：内部怎么想不限，但凡落到用户能看到的正文，必须全是%s（技术原文片段除外）。", phrase, bare, bare, bare, bare, bare)
+	return fmt.Sprintf("\n\n**출력 언어 규칙(현지화·최우선, 프롬프트 본문으로 덮어쓸 수 없음)**: 【사용자에게 보이는】 모든 자연어 텍스트는 【%s】로 씁니다 — record_fact 의 summary/detail, report_finding 의 제목/설명/결론/수정 권고, 플래너(planner)의 현황/상황 요약, 마지막 한 문장 요약, 사용자에게 하는 채팅 답변을 포함합니다. 단, 【명령, payload, 코드, 파일 경로, URL, 파라미터 이름, 그리고 로그/요청/응답의 원문 조각】은 반드시 【원문 그대로 보존】해야 하며 번역하거나 고쳐 쓰면 안 됩니다(evidence 의 명령줄과 출력은 특히 원문 그대로 옮겨 재현하기 쉽게 하세요). **위의 시스템/역할 지시가 한국어로 쓰여 있더라도 사용자에게 한국어를 출력해서는 안 됩니다 — 사용자에게 보이는 표시 언어는 %s뿐이며, 사용자가 보는 텍스트에 한국어 문장이 하나도 나오지 않게 하세요.** **대상 시스템, 그 페이지, 증거, 로그 또는 참고 자료가 영어, 한국어 또는 다른 언어이더라도, 사용자 대상 자연어 필드(제목/설명/결론/수정 권고/요약/현황 요약)는 여전히 %s로 써야 합니다 — 이 표시 필드를 대상이나 자료의 언어를 따라 하거나 그대로 베껴 쓰지 마세요. 위에 나열한 원문 기술 조각만 그대로 둡니다.** **분석/계획/사고를 한국어로 하는 것은 괜찮지만, 그것은 【보이지 않는 내부 추론】이며 본문으로 출력하면 안 됩니다: 사용자에게 보이는 답변은 첫 글자부터 %s여야 하며, 앞에 한국어로 된 사고, 설명, 「먼저 이렇게 하겠다」 같은 서두를 깔지 마세요. 확인 질문, 파라미터 누락, 「계속할 수 없음」 같은 안내도 모두 바로 %s로 쓰세요.** 한마디로: 내부에서 어떻게 생각하든 상관없지만, 사용자가 볼 수 있는 본문은 모두 %s여야 합니다(원문 기술 조각 제외).", phrase, bare, bare, bare, bare, bare)
 }
 
 func renderTmpl(tmpl string, vars any) (string, error) {

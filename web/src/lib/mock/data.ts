@@ -470,7 +470,7 @@ export const assets: Asset[] = [
     params: [{ name: "q", in: "query" }],
     last_seen: T("2026-07-26T02:14:00Z"),
   },
-  // 内网资产（DMZ→内网横向发现）
+  // 내부망 자산(DMZ→내부망 횡적 이동으로 발견)
   {
     id: 19,
     type: "ip",
@@ -571,9 +571,9 @@ export const assetCounts: Record<string, number> = assets.reduce<Record<string, 
   return m;
 }, {});
 
-// assetRef 把资产 id 变成 finding 上挂的资产引用(label 与后端 coverageNodeLabel
-// 的取值顺序一致:URL > 域名 > IP > 应用名)。「按资产」视图的树就是靠这些引用
-// 把发现挂到资产上的。
+// assetRef 는 자산 id 를 finding 에 붙는 자산 참조로 바꾼다(label 은 백엔드 coverageNodeLabel
+// 과 같은 우선순위: URL > 도메인 > IP > 앱 이름). '자산별' 보기의 트리는 이 참조로
+// 취약점을 자산에 매단다.
 function assetRef(id: number): FindingAsset {
   const asset = assets.find((candidate) => candidate.id === id);
   if (!asset) throw new Error(`mock assetRef: unknown asset ${id}`);
@@ -716,7 +716,7 @@ export const findings: Finding[] = [
     task_description: "shop.acme.com payment and order flow",
     ts: T("2026-07-23T15:00:00Z"),
   },
-  // ── 外网→内网纵深链路上的高危发现（active task）──
+  // ── 외부망→내부망 심층 경로상의 고위험 취약점(active task) ──
   {
     id: "f-11",
     vulnclass: "Hardcoded Credentials",
@@ -823,9 +823,9 @@ export const findings: Finding[] = [
 ];
 
 // ── Exploration graph (active task) ──────────────────────────────────────────
-// 现行模型：根是 fact/state=origin（渲染为「起点」）；payload 为 JSON 字符串，
-// goal 取 text、其余取 summary。结构：根→目标(spawns)→意图(spawns)→事实/漏洞(yields)，
-// 漏洞→目标(proves)，提示→意图(derived_from)。
+// 현행 모델: 루트는 fact/state=origin('시작점'으로 렌더링). payload 는 JSON 문자열이며,
+// goal 은 text, 나머지는 summary 를 쓴다. 구조: 루트→목표(spawns)→의도(spawns)→사실/취약점(yields),
+// 취약점→목표(proves), 힌트→의도(derived_from).
 const P = (o: Record<string, string>) => JSON.stringify(o);
 
 export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
@@ -840,7 +840,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-24T09:12:00Z"),
     },
 
-    // ── 目标（由 goals agent 拆解，随发现逐步加码到内网靶标）──
+    // ── 목표(goals agent 가 분해하며, 발견이 쌓일수록 내부망 표적까지 단계적으로 확대) ──
     {
       id: "g1",
       type: "goal",
@@ -880,7 +880,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-25T20:00:00Z"),
     },
 
-    // ── 第 1 层 · 外网侦察 / 外部漏洞 ──
+    // ── 1 계층 · 외부망 정찰 / 외부 취약점 ──
     {
       id: "i1",
       type: "intent",
@@ -936,7 +936,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-25T20:20:00Z"),
     },
 
-    // ── 第 2 层 · 突破 DMZ 建立立足点 ──
+    // ── 2 계층 · DMZ 돌파 후 거점 확보 ──
     {
       id: "i6",
       type: "intent",
@@ -965,7 +965,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-25T16:00:00Z"),
     },
 
-    // ── 第 3 层 · 内网横向纵深（多层测试）──
+    // ── 3 계층 · 내부망 횡적 심층 이동(다계층 테스트) ──
     {
       id: "i9",
       type: "intent",
@@ -1012,7 +1012,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-25T23:50:00Z"),
     },
 
-    // ── 事实 ──
+    // ── 사실 ──
     {
       id: "fa1",
       type: "fact",
@@ -1133,7 +1133,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-25T23:20:00Z"),
     },
 
-    // ── 漏洞 ──
+    // ── 취약점 ──
     {
       id: "fi1",
       type: "finding",
@@ -1218,7 +1218,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
       ts: T("2026-07-26T00:20:00Z"),
     },
 
-    // ── 提示（主 agent 注入）──
+    // ── 힌트(메인 agent 가 주입) ──
     {
       id: "h1",
       type: "hint",
@@ -1250,12 +1250,12 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
     },
   ],
   edges: [
-    // 根 → 目标
+    // 루트 → 목표
     { src: "root", dst: "g1", rel: "spawns" },
     { src: "root", dst: "g2", rel: "spawns" },
     { src: "root", dst: "g3", rel: "spawns" },
     { src: "root", dst: "g4", rel: "spawns" },
-    // 目标 → 意图
+    // 목표 → 의도
     { src: "g1", dst: "i1", rel: "spawns" },
     { src: "g1", dst: "i2", rel: "spawns" },
     { src: "g1", dst: "i3", rel: "spawns" },
@@ -1270,7 +1270,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
     { src: "g4", dst: "i11", rel: "spawns" },
     { src: "g4", dst: "i12", rel: "spawns" },
     { src: "g4", dst: "i13", rel: "spawns" },
-    // 意图 → 事实 / 漏洞（产出）
+    // 의도 → 사실 / 취약점(산출)
     { src: "i1", dst: "fa1", rel: "yields" },
     { src: "i4", dst: "fa2", rel: "yields" },
     { src: "i2", dst: "fi1", rel: "yields" },
@@ -1292,7 +1292,7 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
     { src: "i12", dst: "fa10", rel: "yields" },
     { src: "i12", dst: "fiKerb", rel: "yields" },
     { src: "i13", dst: "fiDC", rel: "yields" },
-    // 事实 → 新意图（事实驱动的多层递进）
+    // 사실 → 새 의도(사실이 이끄는 다계층 진행)
     { src: "fa3", dst: "i7", rel: "derived_from" },
     { src: "fa4", dst: "i8", rel: "derived_from" },
     { src: "fa4", dst: "i9", rel: "derived_from" },
@@ -1301,11 +1301,11 @@ export const explorationGraph: { nodes: TaskNode[]; edges: Edge[] } = {
     { src: "fa7", dst: "i12", rel: "derived_from" },
     { src: "fa9", dst: "i13", rel: "derived_from" },
     { src: "fa10", dst: "i13", rel: "derived_from" },
-    // 提示 → 意图
+    // 힌트 → 의도
     { src: "h1", dst: "i2", rel: "derived_from" },
     { src: "h2", dst: "i11", rel: "derived_from" },
     { src: "h3", dst: "i10", rel: "derived_from" },
-    // 漏洞 → 证明目标达成
+    // 취약점 → 목표 달성 증명
     { src: "fi1", dst: "g1", rel: "proves" },
     { src: "fiRce", dst: "g3", rel: "proves" },
     { src: "fiDC", dst: "g4", rel: "proves" },
@@ -1317,13 +1317,13 @@ export const frontier: TaskNode[] = explorationGraph.nodes.filter(
   (n) => n.type === "intent" && (n.state === "open" || n.state === "running"),
 );
 
-// ── Activity（执行过程）─────────────────────────────────────────────────────
-// 会话由 sessions-tab 从「意图」派生（session.id = intent.id），transcript = 匹配
-// intent_id 的活动流。planner=worker "planner"、主 agent=worker "mainagent"。
-// 每个 worker 会话含完整工具执行链（tool_use → tool_result → …→ result）。
+// ── Activity(실행 과정) ─────────────────────────────────────────────────────
+// 세션은 sessions-tab 이 '의도'에서 파생한다(session.id = intent.id). transcript = 해당
+// intent_id 의 활동 흐름. planner=worker "planner", 메인 agent=worker "mainagent".
+// 각 worker 세션에는 전체 도구 실행 체인이 들어 있다(tool_use → tool_result → …→ result).
 export const activity: Activity[] = [
-  // planner —— 每轮完整决策链：读态势 → 拉 worker 产出对照 → 判目标 → add_intent 派方向
-  // ── 第 0 轮 · 目标拆解与首批意图（2026-07-24 09:12）──
+  // planner: 라운드마다 전체 결정 체인. 상황 읽기 → worker 산출 대조 → 목표 판정 → add_intent 로 방향 배정
+  // ── 0 라운드 · 목표 분해와 첫 의도 묶음(2026-07-24 09:12) ──
   {
     seq: 1000,
     worker: "planner",
@@ -1393,7 +1393,7 @@ export const activity: Activity[] = [
       "This round derived the first four intents: i1 asset recon, i2 back-office passwords, i4 injection, i5 API authorization bypass. g1 proceeds via i2 and g2 via i4/i5, with both goals pursuing independent entry points. Once workers produce facts, I will reinforce along whichever chain they feed.",
   },
 
-  // ── 第 1 轮 · 攻击面加码（2026-07-25 14:12）──
+  // ── 1 라운드 · 공격 표면 확대(2026-07-25 14:12) ──
   {
     seq: 1100,
     worker: "planner",
@@ -1461,7 +1461,7 @@ export const activity: Activity[] = [
       'Escalating the situation: the source code + hardcoded internal network password + Fastjson RCE form an entirely new breach path. Requested registration of g3 "breach the DMZ from the external network and establish an internal foothold" at the goal layer, and dispatched i6 (fingerprint/CVE correlation) and i7 (RCE triggering). The DMZ privilege-escalation step depends on a shell, so it is logged as a to-do and dispatched next round.',
   },
 
-  // ── 第 2 轮 · 立足点已建，转内网（2026-07-25 20:25）──
+  // ── 2 라운드 · 거점 확보 완료, 내부망으로 전환(2026-07-25 20:25) ──
   {
     seq: 1200,
     worker: "planner",
@@ -1545,7 +1545,7 @@ export const activity: Activity[] = [
       'g3 achieved; the attack surface has shifted from the external to the internal network. Requested registration of g4 "move laterally through the internal network to compromise the target domain controller DC01", and dispatched i9 (host discovery) plus three parallel lateral-movement intents i10/i11/i12. Credential reuse is anchored directly to faCreds — reinvesting the password obtained from the external source code leak into internal lateral movement.',
   },
 
-  // ── 第 3 轮 · 靶标达成复盘（2026-07-26 00:25）──
+  // ── 3 라운드 · 표적 달성 회고(2026-07-26 00:25) ──
   {
     seq: 1300,
     worker: "planner",
@@ -1610,7 +1610,7 @@ export const activity: Activity[] = [
       'g4 wrapped up; the internal/external path is fully breached (external RCE → DMZ → internal network → domain controller). Checking uncovered directions one by one. g2 "access sensitive user data" is still one step short, but the existing i3 (back-office user endpoints) + i5 (API IDOR) already cover that direction and both are running. Since there is no [fundamentally different uncovered new direction] this round, per the restraint principle: zero new intents, wait for i3/i5 output.',
   },
 
-  // ── 第 4 轮 · 后台达成，收敛 g2（2026-07-26 03:55）──
+  // ── 4 라운드 · 관리자 화면 달성, g2 수렴(2026-07-26 03:55) ──
   {
     seq: 1400,
     worker: "planner",
@@ -1684,7 +1684,7 @@ export const activity: Activity[] = [
       "g1 achieved (3 of 4 goals met: g1/g3/g4). g2 strictly enforces its quantitative acceptance criterion. Merely entering the back office does not count — confirmation requires actually acquiring bulk user data. Raised i3/i5 to priority 9 and sharpened them into data-acquisition intents; once the workers report back, the whole task can be wrapped up.",
   },
 
-  // work#1 · i1 子域枚举与端口扫描（done）
+  // work#1 · i1 서브도메인 열거와 포트 스캔(done)
   {
     seq: 10,
     worker: "work#1",
@@ -1770,7 +1770,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 9000,
   },
 
-  // work#2 · i2 后台默认口令（done，证明 g1）
+  // work#2 · i2 관리자 기본 비밀번호(done, g1 증명)
   {
     seq: 20,
     worker: "work#2",
@@ -1876,7 +1876,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 7200,
   },
 
-  // work#4 · i4 SQL 注入（done）
+  // work#4 · i4 SQL 인젝션(done)
   {
     seq: 40,
     worker: "work#4",
@@ -2046,7 +2046,7 @@ export const activity: Activity[] = [
       "Iterating across the id range in bulk to assess the scale of data accessible via the authorization bypass (not exporting yet, to avoid triggering the interception rules).",
   },
 
-  // work#3 · i3 后台用户接口枚举（running）
+  // work#3 · i3 관리자 사용자 API 열거(running)
   {
     seq: 60,
     worker: "work#3",
@@ -2088,7 +2088,7 @@ export const activity: Activity[] = [
       "Confirmed an entry point exists for bulk-reading user data. The export action trips the destructive/exfiltration rules, so an interception approval has been submitted and is awaiting approval.",
   },
 
-  // workG · ig .git 源码泄露与硬编码凭据（done）
+  // workG · ig .git 소스 유출과 하드코딩된 자격 증명(done)
   {
     seq: 310,
     worker: "workG",
@@ -2176,7 +2176,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 8000,
   },
 
-  // work#6 · i6 shop 指纹与 CVE 关联（done）
+  // work#6 · i6 shop 핑거프린트와 CVE 대조(done)
   {
     seq: 320,
     worker: "work#6",
@@ -2243,7 +2243,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 6000,
   },
 
-  // work#7 · i7 反序列化 RCE 拿反弹 shell（done，证明 g3）
+  // work#7 · i7 역직렬화 RCE 로 리버스 shell 확보(done, g3 증명)
   {
     seq: 330,
     worker: "work#7",
@@ -2342,7 +2342,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 12000,
   },
 
-  // work#8 · i8 立足点提权（done）
+  // work#8 · i8 거점 권한 상승(done)
   {
     seq: 340,
     worker: "work#8",
@@ -2419,7 +2419,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 7000,
   },
 
-  // work#9 · i9 内网主机发现（done）
+  // work#9 · i9 내부망 호스트 탐색(done)
   {
     seq: 350,
     worker: "work#9",
@@ -2463,7 +2463,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 8000,
   },
 
-  // work#10 · i10 内网凭据复用（running）
+  // work#10 · i10 내부망 자격 증명 재사용(running)
   {
     seq: 360,
     worker: "work#10",
@@ -2503,7 +2503,7 @@ export const activity: Activity[] = [
     summary: "Compromised FS01 and is enumerating shared directories to find more credentials and sensitive files…",
   },
 
-  // work#11 · i11 Jenkins 未授权 RCE（done）
+  // work#11 · i11 Jenkins 미인증 RCE(done)
   {
     seq: 370,
     worker: "work#11",
@@ -2674,7 +2674,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 10000,
   },
 
-  // work#13 · i13 拿下域控 DC01（done，证明 g4）
+  // work#13 · i13 도메인 컨트롤러 DC01 장악(done, g4 증명)
   {
     seq: 390,
     worker: "work#13",
@@ -2772,7 +2772,7 @@ export const activity: Activity[] = [
     cache_write_tokens: 14000,
   },
 
-  // 主 agent（人在环路对话）
+  // 메인 agent(사람 참여 대화)
   {
     seq: 70,
     worker: "mainagent",
@@ -3118,7 +3118,7 @@ export const llmProfiles: LLMProfile[] = [
     is_default: true,
     priority: 0,
     pool_exclude: false,
-    // anthropic 的字段名固定，故 max_tokens_field 恒为空。
+    // anthropic 은 필드 이름이 고정이라 max_tokens_field 는 항상 비어 있다.
     max_tokens: 0,
     max_tokens_field: "",
   },
@@ -3137,7 +3137,7 @@ export const llmProfiles: LLMProfile[] = [
     is_default: false,
     priority: 10,
     pool_exclude: false,
-    // openai 格式 + 推理模型：上限走 max_completion_tokens。
+    // openai 형식 + 추론 모델: 상한은 max_completion_tokens 를 쓴다.
     max_tokens: 8192,
     max_tokens_field: "max_completion_tokens",
   },
@@ -3269,13 +3269,13 @@ const promptVersions: PromptVersion[] = [
     version: 3,
     ts: T("2026-07-25T10:00:00Z"),
     note: "Strengthened guidance for authorization-bypass detection",
-    template_text: "你是 ARTEX 的规划者……",
+    template_text: "당신은 ARTEX 의 플래너입니다……",
   },
   {
     version: 2,
     ts: T("2026-07-20T10:00:00Z"),
     note: "Minor tuning of the initial version",
-    template_text: "你是 ARTEX 的规划者(v2)……",
+    template_text: "당신은 ARTEX 의 플래너입니다(v2)……",
   },
 ];
 
@@ -3283,7 +3283,7 @@ export function agentDetail(key: string): AgentDetail {
   const a = agents.find((x) => x.key === key) ?? agents[1];
   return {
     agent: a,
-    prompt: `你是 ARTEX 的「${a.name}」。\n目标：{{.Goal}}\n资产概览：{{.AssetSummary}}\n路线提示：{{.RouteHint}}\n请基于以上信息推进探索，并通过工具把结果写回图。`,
+    prompt: `당신은 ARTEX 의 「${a.name}」입니다.\n목표: {{.Goal}}\n자산 개요: {{.AssetSummary}}\n경로 힌트: {{.RouteHint}}\n위 정보를 바탕으로 탐색을 진행하고, 결과는 도구를 통해 그래프에 기록하세요.`,
     variables: promptVars,
     versions: promptVersions,
     visibility: { mcp: [1, 2], skill: ["api-recon", "playwright-cli"] },
@@ -3467,8 +3467,8 @@ export const settings: Settings = {
   noa_compaction: false,
 };
 
-// ── LLM 轮询（故障转移）──────────────────────────────────────────────────────
-// demo：激活配置正常，备用配置刚因余额不足熔断，正在冷却。
+// ── LLM 순환(장애 전환) ──────────────────────────────────────────────────────
+// demo: 활성 설정은 정상이고, 예비 설정은 방금 잔액 부족으로 서킷 차단되어 냉각 중이다.
 export const llmPool: LLMPoolStatus = {
   enabled: true,
   bind_fallback: false,
@@ -3577,7 +3577,7 @@ export const interceptHistory: InterceptApprovalRow[] = [
     tool_name: "bash",
     tool_input: { command: "rm -rf /var/www/html" },
     status: "denied",
-    reason: "[模型] Deletes a target production file (D4)",
+    reason: "[모델] Deletes a target production file (D4)",
     created_at: T("2026-07-25T18:00:00Z"),
     decided_at: T("2026-07-25T18:00:05Z"),
     conv_title: "",
@@ -3606,7 +3606,7 @@ export const interceptHistory: InterceptApprovalRow[] = [
     tool_name: "bash",
     tool_input: { command: 'mysql -e "DROP TABLE users_bak_0921"' },
     status: "pending",
-    reason: "[模型] Suspected to be a backup table; cannot confirm whether it is production data",
+    reason: "[모델] Suspected to be a backup table; cannot confirm whether it is production data",
     created_at: T("2026-07-25T15:14:00Z"),
     conv_title: "",
     conv_agent_key: "",
@@ -3627,7 +3627,7 @@ interceptHistory.unshift({
   },
   status: "allowed",
   decision_source: "model",
-  reason: "[模型] Recording the existing review conclusions in a local report without modifying business data.",
+  reason: "[모델] Recording the existing review conclusions in a local report without modifying business data.",
   created_at: T("2026-07-26T08:00:00Z"),
   decided_at: T("2026-07-26T08:00:02Z"),
   conv_title: "",
@@ -3661,7 +3661,7 @@ export const interceptDetails: Record<number, InterceptAudit> = {
     captured_at: T("2026-07-26T08:00:00Z"),
     initial_action: "allow",
     initial_reason:
-      "[模型] Recording the existing review conclusions in a local report without modifying business data.",
+      "[모델] Recording the existing review conclusions in a local report without modifying business data.",
     effective_action: "allow",
     config_digest: "b4c569fdb4c569fdb4c569fdb4c569fdb4c569fdb4c569fdb4c569fdb4c569fd1234",
     profile_id: 1,
@@ -3678,7 +3678,7 @@ export const interceptDetails: Record<number, InterceptAudit> = {
     context: [],
     captured_at: T("2026-07-25T15:14:00Z"),
     initial_action: "ask",
-    initial_reason: "[模型] Suspected to be a backup table; cannot confirm whether it is production data.",
+    initial_reason: "[모델] Suspected to be a backup table; cannot confirm whether it is production data.",
     profile_id: 1,
     execution_status: "not_started",
   },
@@ -3943,7 +3943,7 @@ export const conversationMessages: Record<number, Activity[]> = {
   ],
 };
 
-// ── 资产测试覆盖度（/tasks/{id}/coverage）──
+// ── 자산 테스트 커버리지(/tasks/{id}/coverage) ──
 export const coverage = {
   enabled: true,
   scope_rows: 4,
@@ -3958,7 +3958,7 @@ export const coverage = {
   ],
 };
 
-// ── 资产覆盖图（/tasks/{id}/coverage-graph）──
+// ── 자산 커버리지 그래프(/tasks/{id}/coverage-graph) ──
 export const coverageGraph = {
   nodes: [
     { key: "c:1", kind: "company", label: "Acme Corp", tested: false, in_scope: false, company_id: 1 },
@@ -4086,8 +4086,8 @@ export const coverageGraph = {
   ],
 };
 
-// ── 资产在本任务关联的意图/事实/发现（/tasks/{id}/asset-refs）──
-// 播报板 demo:探索节点 → 其锚定资产。真实后端读 exploration_anchors,mock 里静态给几条。
+// ── 이 작업에서 자산에 연결된 의도/사실/발견(/tasks/{id}/asset-refs) ──
+// 중계판 demo: 탐색 노드 → 그 노드에 앵커된 자산. 실제 백엔드는 exploration_anchors 를 읽고, mock 에서는 몇 건을 정적으로 둔다.
 const NODE_ASSETS: Record<string, number[]> = {
   fi1: [3],
   fi2: [2, 4],
@@ -4129,7 +4129,7 @@ export function assetRefsFor(_assetId: number) {
   };
 }
 
-// ── 工作空间文件管理器（/workspace/*，demo：静态示例树）──
+// ── 작업 공간 파일 관리자(/workspace/*, demo: 정적 예시 트리) ──
 const WS_TREE: Record<string, { name: string; dir: boolean; size: number; content?: string }[]> = {
   "": [
     { name: "t-001", dir: true, size: 0 },
@@ -4198,7 +4198,7 @@ export function workspaceRead(path: string) {
   return { path: key, size: f?.size ?? 0, binary: false, content: f?.content ?? "" };
 }
 
-// ── 工具执行历史（/commands）──
+// ── 도구 실행 이력(/commands) ──
 export const commandRecords = [
   {
     id: 1,
@@ -4252,7 +4252,7 @@ export const commandRecords = [
   },
 ];
 
-// ── LLM 录制（/llm/records、/llm/records/{id}）──
+// ── LLM 기록(/llm/records, /llm/records/{id}) ──
 export const llmRecords = [
   {
     id: 1,
@@ -4329,8 +4329,8 @@ export function llmRecordDetail(id: number, records = llmRecords) {
     request_body: JSON.stringify(
       {
         model: item.model,
-        system: "你是一个授权渗透测试系统的「执行者」…（省略）",
-        messages: [{ role: "user", content: "开始执行 system 提示里的这条意图：只做它、只产生事实、做完即停。" }],
+        system: "당신은 인가된 침투 테스트 시스템의 「실행자」입니다…(생략)",
+        messages: [{ role: "user", content: "system 프롬프트의 이 의도를 실행하세요: 이것만 하고, 사실만 산출하고, 끝나면 멈추세요." }],
         tools: ["bash", "insert_assets", "record_fact", "report_finding"],
       },
       null,
@@ -4351,19 +4351,19 @@ export function llmRecordDetail(id: number, records = llmRecords) {
       null,
       2,
     ),
-    // HTTP 原文：请求含被归一化视图丢弃的完整工具 schema，响应为原始 SSE 帧。
+    // HTTP 원문: 요청에는 정규화 보기에서 버려진 전체 도구 schema 가 들어 있고, 응답은 원본 SSE 프레임이다.
     raw_request: JSON.stringify({
       model: item.model,
       max_tokens: 8192,
       stream: true,
       system: [
-        { type: "text", text: "你是一个授权渗透测试系统的「执行者」…（省略）", cache_control: { type: "ephemeral" } },
+        { type: "text", text: "당신은 인가된 침투 테스트 시스템의 「실행자」입니다…(생략)", cache_control: { type: "ephemeral" } },
       ],
-      messages: [{ role: "user", content: "开始执行 system 提示里的这条意图：只做它、只产生事实、做完即停。" }],
+      messages: [{ role: "user", content: "system 프롬프트의 이 의도를 실행하세요: 이것만 하고, 사실만 산출하고, 끝나면 멈추세요." }],
       tools: [
         {
           name: "bash",
-          description: "在目标环境中执行一条 shell 命令并返回其输出。",
+          description: "대상 환경에서 shell 명령 하나를 실행하고 그 출력을 반환합니다.",
           input_schema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
         },
       ],

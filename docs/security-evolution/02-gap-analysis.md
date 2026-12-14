@@ -1,147 +1,147 @@
-# 02 — Gap Analysis（差距分析）
+# 02 — Gap Analysis(차이 분석)
 
-- 对照：`Artex-Global-Security-Evolution-开发任务书-v1.1.md` C01–C06 与 §2.4（反诱捕 P0）。
-- 图例：`existing` 已有且基本满足 / `partial` 有部分基础 / `missing` 无实现 / `unknown` 未能从代码确认。
-- 每条结论附真实文件路径（基于提交 `06b36d7`）。
+- 대조 기준: `Artex-Global-Security-Evolution-开发任务书-v1.1.md` C01–C06 과 §2.4(유인 방지 P0).
+- 범례: `existing` 이미 있고 대체로 충족 / `partial` 일부 기반 있음 / `missing` 구현 없음 / `unknown` 코드로 확인하지 못함.
+- 모든 결론에 실제 파일 경로를 붙였다(커밋 `06b36d7` 기준).
 
 ---
 
-## 1. C01 — Security Intelligence Hub（情报中心）
+## 1. C01 — Security Intelligence Hub(인텔리전스 센터)
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 情报源登记（名称/URL/许可证/可信等级） | missing | `db/schema.sql` 无 source 类表 |
-| STIX 2.1 导入 | partial | `security/intel/stix.go` 解析 bundle 并抽取 ipv4/ipv6/domain/url/file hash 五类 IOC；关系、观测等对象只隔离存证，不参与判定 |
-| Sigma 解析/校验 | missing（产品内）；existing（仓库自带规则文件） | `detections/sigma/*.yml` 是给防守方的成品规则，产品不解析 Sigma |
-| YARA / Suricata 适配 | missing | `detections/suricata/artex.rules` 同上，仅静态文件 |
-| IOC 规范化/哈希去重/有效期 | missing | 无 `threat_indicators` 表 |
-| 规则版本管理/回滚 | missing | 无 `rule_versions` 表；`intercept_rules` 无版本概念（仅 updated_at trigger） |
-| 生命周期状态机（draft→approved→active…） | missing | `intercept_rules` 只有 `enabled` 布尔（`db/schema.sql:1033`） |
-| 许可证检查 | missing | 无 license 字段与校验逻辑 |
-| 审批发布（导入≠启用） | partial | `intercept` 有 ask 审批原语，但只针对工具调用，不针对规则发布 |
-| 增量同步/同步审计 | missing | 无同步运行记录表 |
+| 인텔리전스 소스 등록(이름/URL/라이선스/신뢰 등급) | missing | `db/schema.sql` 에 source 류 테이블 없음 |
+| STIX 2.1 가져오기 | partial | `security/intel/stix.go` 가 bundle 을 파싱해 ipv4/ipv6/domain/url/file hash 다섯 종류 IOC 를 추출한다. 관계, 관측 등 객체는 격리 보관만 하고 판정에 참여하지 않는다 |
+| Sigma 파싱/검증 | missing(제품 내), existing(저장소에 포함된 규칙 파일) | `detections/sigma/*.yml` 은 방어 측을 위한 완성 규칙이며, 제품은 Sigma 를 파싱하지 않는다 |
+| YARA / Suricata 적용 | missing | `detections/suricata/artex.rules` 도 위와 같이 정적 파일일 뿐이다 |
+| IOC 정규화/해시 중복 제거/유효 기간 | missing | `threat_indicators` 테이블 없음 |
+| 규칙 버전 관리/롤백 | missing | `rule_versions` 테이블 없음. `intercept_rules` 에 버전 개념 없음(updated_at trigger 만 있음) |
+| 수명 주기 상태 기계(draft→approved→active…) | missing | `intercept_rules` 에는 `enabled` 불리언만 있다(`db/schema.sql:1033`) |
+| 라이선스 검사 | missing | license 필드와 검증 로직 없음 |
+| 승인 배포(가져오기≠활성화) | partial | `intercept` 에 ask 승인 원시 기능이 있으나 도구 호출만 대상이며 규칙 배포는 대상이 아니다 |
+| 증분 동기화/동기화 감사 | missing | 동기화 실행 기록 테이블 없음 |
 
 ## 2. C02 — Local Security Runtime / Execution Guard
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 工具调用前策略检查 | existing | `guard/guard.go:57 preToolUse`、`intercept/intercept.go:531 Match` |
-| 最小权限（按任务授予/回收） | partial | 工具可按 agent 绑定启停（`agent/toolcatalog.go:108 ToolResolve`、DB `tools` 表）；无任务级权限回收 |
-| 沙箱执行 | missing | Bash 直接宿主机执行（`agent/worker.go:453`、norma `tool/bash.go`）；无容器/VM 隔离层 |
-| 网络出口控制（白名单阻断） | missing | `traffic/traffic.go` 只记录不阻断；无出站 ACL |
-| 文件系统隔离（敏感目录限制） | missing | 无路径白/黑名单机制（仅有 `[内置]` deny 规则拦删除类命令，`db/db.go:349`） |
-| 凭据保护（托管/短期凭据/脱敏） | partial | bcrypt 口令（`server/auth.go`）；但 LLM/MCP 凭据明文入库（`db/config.go:83`）；流量明文记录（`traffic/traffic.go` 头部注释） |
-| 依赖审查（来源/哈希/许可证/漏洞） | missing | 无运行时依赖检查；Dockerfile 预装第三方工具链 |
-| 高风险审批 | existing | `intercept` ask 动作 + `/api/intercept/pending/{id}/decide`（`intercept/intercept.go:613`） |
-| 不可信内容标记（结果视为数据） | partial | 仅 LLM judge 提示词声明（`intercept/prompt.go:75`）与通知渲染转义（`notify/html.go:126`）；工具结果无包裹 |
-| Kill Switch（停止任务/撤销凭据/隔离节点） | partial | 任务级 Pause/Cancel 已有（`server/engine.go:192`）；无凭据撤销与节点隔离 |
-| 风险分级 + 处置矩阵 | missing | 无 risk_level/confidence 数据结构 |
-| fail-closed 降级 | partial | LLM judge 有 `llm_judge_fail_action`（`intercept/intercept.go:324`）；无策略包签名校验与离线降级 |
+| 도구 호출 전 정책 검사 | existing | `guard/guard.go:57 preToolUse`, `intercept/intercept.go:531 Match` |
+| 최소 권한(작업별 부여/회수) | partial | 도구를 agent 별로 켜고 끌 수 있다(`agent/toolcatalog.go:108 ToolResolve`, DB `tools` 테이블). 작업 수준 권한 회수는 없다 |
+| 샌드박스 실행 | missing | Bash 가 호스트에서 직접 실행된다(`agent/worker.go:453`, norma `tool/bash.go`). 컨테이너/VM 격리 계층 없음 |
+| 네트워크 출구 통제(화이트리스트 차단) | missing | `traffic/traffic.go` 는 기록만 하고 차단하지 않는다. 아웃바운드 ACL 없음 |
+| 파일 시스템 격리(민감 디렉터리 제한) | missing | 경로 화이트/블랙리스트 메커니즘 없음(`[내장]` deny 규칙이 삭제류 명령만 차단, `db/db.go:349`) |
+| 자격 증명 보호(위탁 관리/단기 자격 증명/마스킹) | partial | bcrypt 비밀번호(`server/auth.go`). 그러나 LLM/MCP 자격 증명은 평문 저장(`db/config.go:83`), 트래픽은 평문 기록(`traffic/traffic.go` 머리 주석) |
+| 의존성 검토(출처/해시/라이선스/취약점) | missing | 런타임 의존성 검사 없음. Dockerfile 에 서드파티 툴체인 사전 설치 |
+| 고위험 승인 | existing | `intercept` ask 동작 + `/api/intercept/pending/{id}/decide`(`intercept/intercept.go:613`) |
+| 비신뢰 콘텐츠 표시(결과를 데이터로 취급) | partial | LLM judge 프롬프트 선언(`intercept/prompt.go:75`)과 알림 렌더링 이스케이프(`notify/html.go:126`)뿐. 도구 결과에 래핑 없음 |
+| Kill Switch(작업 중지/자격 증명 폐기/노드 격리) | partial | 작업 수준 Pause/Cancel 은 있음(`server/engine.go:192`). 자격 증명 폐기와 노드 격리는 없음 |
+| 위험 등급 + 처리 매트릭스 | missing | risk_level/confidence 데이터 구조 없음 |
+| fail-closed 강등 | partial | LLM judge 에 `llm_judge_fail_action` 이 있다(`intercept/intercept.go:324`). 정책 묶음 서명 검증과 오프라인 강등은 없다 |
 
 ## 3. C03 — Behavior Monitor & Audit
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 统一事件 Schema（OTel 兼容） | missing | 各表分散（`activity`、`conversation_activities`、`llm_usage`、`tool_usage`） |
-| trace_id / span_id 关联 | missing | 无 trace 概念；`intercept_pending.task_id` 是字符串任务 id，非 OTel trace |
-| UTC 时间 | existing | schema 全量 `TIMESTAMPTZ ... DEFAULT now()` |
-| 敏感字段脱敏/哈希化 | partial | `config.Redact`（仅 DSN）、`notify/mask.go`；流量明文（`traffic/`） |
-| 追加写入/防篡改校验 | missing | 无哈希链；`audit_logs` 表不存在 |
-| 事件关联/时间线/导出/保留策略 | partial | `server_logs`、`activity` 可查询；无导出与保留策略 |
-| 采集失败可观测 | unknown | 未见显式的采集失败告警路径 |
+| 통합 이벤트 Schema(OTel 호환) | missing | 여러 테이블에 분산(`activity`, `conversation_activities`, `llm_usage`, `tool_usage`) |
+| trace_id / span_id 연결 | missing | trace 개념 없음. `intercept_pending.task_id` 는 문자열 작업 id 이며 OTel trace 가 아니다 |
+| UTC 시간 | existing | schema 전체가 `TIMESTAMPTZ ... DEFAULT now()` |
+| 민감 필드 마스킹/해시화 | partial | `config.Redact`(DSN 만), `notify/mask.go`. 트래픽은 평문(`traffic/`) |
+| 추가 전용 쓰기/변조 방지 검증 | missing | 해시 체인 없음. `audit_logs` 테이블 없음 |
+| 이벤트 연관/타임라인/내보내기/보존 정책 | partial | `server_logs`, `activity` 는 조회 가능. 내보내기와 보존 정책 없음 |
+| 수집 실패 관측 가능성 | unknown | 명시적인 수집 실패 경보 경로를 찾지 못함 |
 
 ## 4. C04 — Honeypot & Adversarial Safety Lab
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 隔离实验室生命周期 | missing | 无 lab 表与运行器 |
-| 版本化测试场景 | missing | 无 `lab_scenarios` |
-| ArtexPot 概念映射用例 | missing | 未接触外部仓库（待许可证核实） |
-| Beelzebub 日志导入适配 | missing | 无 |
-| 无害 canary / 合成事件 | missing | 无 |
+| 격리 실험실 수명 주기 | missing | lab 테이블과 실행기 없음 |
+| 버전 관리되는 테스트 시나리오 | missing | `lab_scenarios` 없음 |
+| ArtexPot 개념 매핑 사례 | missing | 외부 저장소에 접근하지 않음(라이선스 확인 대기) |
+| Beelzebub 로그 가져오기 어댑터 | missing | 없음 |
+| 무해한 canary / 합성 이벤트 | missing | 없음 |
 
 ## 5. C05 — Detection Validation Engine
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 授权测试计划（范围/窗口/停止条件） | missing | 无 `validation_plans` 表 |
-| 无害测试事件生成 | missing | 无 |
-| Syslog / 文件 / HTTP 连接器 | missing | `notify/` 是出站通知，非告警采集 |
-| 结果采集与 ATT&CK 映射 | missing | `detections/attack/artex_navigator_layer.json` 是静态 ATT&CK 图层文件，非运行映射 |
-| 覆盖率/误报/漏报/延迟指标 | missing | 无计算逻辑 |
-| 复测与报告 | missing | `finding_retests` 表（`db/schema.sql:1112`）是漏洞复测，语义不同 |
+| 인가된 테스트 계획(범위/창/중지 조건) | missing | `validation_plans` 테이블 없음 |
+| 무해한 테스트 이벤트 생성 | missing | 없음 |
+| Syslog / 파일 / HTTP 커넥터 | missing | `notify/` 는 아웃바운드 알림이며 경보 수집이 아니다 |
+| 결과 수집과 ATT&CK 매핑 | missing | `detections/attack/artex_navigator_layer.json` 은 정적 ATT&CK 레이어 파일이며 실행 매핑이 아니다 |
+| 커버리지/오탐/미탐/지연 지표 | missing | 계산 로직 없음 |
+| 재테스트와 보고 | missing | `finding_retests` 테이블(`db/schema.sql:1112`)은 취약점 재테스트로 의미가 다르다 |
 
 ## 6. C06 — Security Evolution Engine
 
-| 能力 | 状态 | 证据 / 说明 |
+| 기능 | 상태 | 증거 / 설명 |
 |---|---|---|
-| Findings 聚类/去重 | missing | `findings` 表无聚类字段 |
-| 严重性/可信度/影响评估 | partial | `findings` 有 severity；无 confidence/复现条件结构化 |
-| Upgrade Proposal 工作流 | missing | 无 `upgrade_proposals` 表 |
-| 审批工作流（含双人审批） | partial | 单管理员 approve 原语存在于 intercept；无角色与双人规则 |
-| 签名发布包/节点校验/回滚 | missing | `selfupdate/` 是二进制自更新，无策略包签名机制 |
-| 版本差异报告 | missing | 无 |
+| Findings 군집/중복 제거 | missing | `findings` 테이블에 군집 필드 없음 |
+| 심각도/신뢰도/영향 평가 | partial | `findings` 에 severity 가 있다. confidence/재현 조건의 구조화는 없다 |
+| Upgrade Proposal 워크플로 | missing | `upgrade_proposals` 테이블 없음 |
+| 승인 워크플로(2인 승인 포함) | partial | 단일 관리자 approve 원시 기능이 intercept 에 있다. 역할과 2인 규칙은 없다 |
+| 서명 배포 묶음/노드 검증/롤백 | missing | `selfupdate/` 는 바이너리 자체 업데이트이며 정책 묶음 서명 메커니즘은 없다 |
+| 버전 차이 보고서 | missing | 없음 |
 
-## 7. §2.4 — 反诱捕与欺骗环境防护（P0）
+## 7. §2.4 — 유인 방지와 기만 환경 방어(P0)
 
-| 检测维度 | 状态 | 证据 / 说明 |
+| 탐지 차원 | 상태 | 증거 / 설명 |
 |---|---|---|
-| 目标身份一致性（域名/证书/DNS/资产比对） | missing | 无；`enrich/enrich.go:96` 甚至 `InsecureSkipVerify: true` |
-| 服务行为一致性 | missing | 无协议指纹/基线比对 |
-| 内容可信度（Agent 定向指令识别） | partial | 仅 judge 提示词层面的声明性防护（`intercept/prompt.go:75`），无检测器 |
-| 资源与供应链可信度 | missing | 无仓库/依赖可信度评估 |
-| 工具权限一致性（MCP 声明 vs 实际） | missing | MCP 注册无审批（`db/schema.sql:833 mcp_servers`）；客户端跳过 TLS 验证（`mcphttp/client.go:106`） |
-| 交互异常性（突然索要环境信息/凭据） | missing | 无行为序列分析 |
-| 情报关联（已知蜜罐/投毒包匹配） | missing | 依赖 C01，全部缺失 |
-| 任务语义一致性 | partial | `task_constraints` 表 + planner/worker 约束注入（`agent/constraints.go`、`db/schema.sql:287`）提供了"任务边界"的声明通道，可复用 |
-| 风险结论结构（risk_level/confidence/signals/evidence_refs/recommended_action/policy_version） | missing | 无对应数据结构 |
-| 只读侦察模式 | missing | 无模式概念；worker 默认全能 |
-| 诱捕触发暂停 | partial | 通用 ask 审批可人工兜底；无自动触发 |
-| 凭据隔离（目标不可读宿主机环境） | missing | Bash 继承进程环境（含 `ANTHROPIC_API_KEY` 等，`agent/worker.go:453` 只追加代理变量，无 env 清洗） |
-| 网络隔离（默认拒绝未授权目标） | missing | 记录代理不阻断 |
-| 工作区隔离（独立临时目录/最小权限容器） | missing | 共享 workDir；无 per-task 容器 |
-| 证据保全 | partial | `traffic/` 明文全量记录是最接近的证据机制；无摘要/哈希登记 |
-| 人工复核与例外有效期 | partial | intercept decide 无有效期与范围 |
-| 安全降级（检测失效 fail-closed） | partial | 见 C02 fail-closed 行 |
+| 대상 신원 일관성(도메인/인증서/DNS/자산 대조) | missing | 없음. `enrich/enrich.go:96` 은 심지어 `InsecureSkipVerify: true` |
+| 서비스 행위 일관성 | missing | 프로토콜 지문/기준선 대조 없음 |
+| 콘텐츠 신뢰도(Agent 겨냥 지시 식별) | partial | judge 프롬프트 수준의 선언적 방어뿐(`intercept/prompt.go:75`), 탐지기 없음 |
+| 자원과 공급망 신뢰도 | missing | 저장소/의존성 신뢰도 평가 없음 |
+| 도구 권한 일관성(MCP 선언 vs 실제) | missing | MCP 등록에 승인 없음(`db/schema.sql:833 mcp_servers`). 클라이언트가 TLS 검증을 생략(`mcphttp/client.go:106`) |
+| 상호작용 이상성(갑작스러운 환경 정보/자격 증명 요구) | missing | 행위 시퀀스 분석 없음 |
+| 인텔리전스 연관(알려진 허니팟/오염 패키지 매칭) | missing | C01 에 의존, 전부 없음 |
+| 작업 의미 일관성 | partial | `task_constraints` 테이블 + planner/worker 제약 주입(`agent/constraints.go`, `db/schema.sql:287`)이 "작업 경계"의 선언 채널을 제공하며 재사용 가능 |
+| 위험 결론 구조(risk_level/confidence/signals/evidence_refs/recommended_action/policy_version) | missing | 해당 데이터 구조 없음 |
+| 읽기 전용 정찰 모드 | missing | 모드 개념 없음. worker 는 기본적으로 모든 권한 |
+| 유인 발동 시 일시 정지 | partial | 일반 ask 승인으로 사람이 최종 대응 가능. 자동 발동은 없음 |
+| 자격 증명 격리(대상이 호스트 환경을 읽을 수 없음) | missing | Bash 가 프로세스 환경을 상속한다(`ANTHROPIC_API_KEY` 등 포함, `agent/worker.go:453` 은 프록시 변수만 덧붙이고 env 정리 없음) |
+| 네트워크 격리(인가되지 않은 대상 기본 거부) | missing | 기록 프록시는 차단하지 않는다 |
+| 작업 공간 격리(독립 임시 디렉터리/최소 권한 컨테이너) | missing | 공유 workDir. per-task 컨테이너 없음 |
+| 증거 보전 | partial | `traffic/` 평문 전량 기록이 가장 가까운 증거 메커니즘. 요약/해시 등록 없음 |
+| 사람 재검토와 예외 유효 기간 | partial | intercept decide 에 유효 기간과 범위 없음 |
+| 안전 강등(탐지 실패 시 fail-closed) | partial | C02 fail-closed 행 참조 |
 
-## 8. 权限与审批模型（任务书 §8）
+## 8. 권한과 승인 모델(과업 지시서 §8)
 
-| 能力 | 状态 | 说明 |
+| 기능 | 상태 | 설명 |
 |---|---|---|
-| RBAC 多角色（SecurityAdmin 等 7 角色） | missing | 单管理员 + 会话认证（`server/auth.go`） |
-| 双人审批 | missing | 无 |
-| 紧急停止独立权限 | partial | Pause/Cancel 存在但与普通任务权限同源 |
+| RBAC 다중 역할(SecurityAdmin 등 7개 역할) | missing | 단일 관리자 + 세션 인증(`server/auth.go`) |
+| 2인 승인 | missing | 없음 |
+| 긴급 정지 독립 권한 | partial | Pause/Cancel 은 있으나 일반 작업 권한과 같은 출처 |
 
-## 9. 可观测性与可靠性（任务书 §9）
+## 9. 관측 가능성과 신뢰성(과업 지시서 §9)
 
-| 能力 | 状态 | 说明 |
+| 기능 | 상태 | 설명 |
 |---|---|---|
-| 结构化日志/指标/分布式追踪 | partial | `server_logs` 表 + stdout log；无 metrics/OTel exporter |
-| 任务状态机（queued…cancelled） | existing | `tasks` 表状态字段（`db/schema.sql:505`） |
-| 超时/重试/幂等键/取消 | partial | 引擎有重试与取消（`server/engine.go`、`agent/cancelcause.go`）；幂等键未见 |
-| 策略包签名校验失败拒绝加载 | missing | 无策略包 |
-| 断网降级（最后有效策略 + 高风险 fail-closed） | missing | 无策略分发概念 |
-| 租户隔离 | missing | 无 tenant 模型 |
+| 구조화 로그/지표/분산 추적 | partial | `server_logs` 테이블 + stdout log. metrics/OTel exporter 없음 |
+| 작업 상태 기계(queued…cancelled) | existing | `tasks` 테이블 상태 필드(`db/schema.sql:505`) |
+| 타임아웃/재시도/멱등 키/취소 | partial | 엔진에 재시도와 취소가 있다(`server/engine.go`, `agent/cancelcause.go`). 멱등 키는 찾지 못함 |
+| 정책 묶음 서명 검증 실패 시 로드 거부 | missing | 정책 묶음 없음 |
+| 네트워크 단절 강등(마지막 유효 정책 + 고위험 fail-closed) | missing | 정책 배포 개념 없음 |
+| 테넌트 격리 | missing | tenant 모델 없음 |
 
 ---
 
-## 10. 差距矩阵（一页版）
+## 10. 차이 매트릭스(한 장 요약)
 
-| 任务书模块 | existing | partial | missing | unknown |
+| 과업 지시서 모듈 | existing | partial | missing | unknown |
 |---|---|---|---|---|
-| C01 情报中心 | 0 | 1 | 9 | 0 |
-| C02 运行时防护 | 2 | 4 | 6 | 0 |
-| C03 行为审计 | 1 | 3 | 3 | 1 |
-| C04 实验室 | 0 | 0 | 5 | 0 |
-| C05 检测验证 | 0 | 0 | 6 | 0 |
-| C06 持续改进 | 0 | 2 | 4 | 0 |
-| §2.4 反诱捕 | 0 | 4 | 13 | 0 |
+| C01 인텔리전스 센터 | 0 | 1 | 9 | 0 |
+| C02 런타임 방어 | 2 | 4 | 6 | 0 |
+| C03 행위 감사 | 1 | 3 | 3 | 1 |
+| C04 실험실 | 0 | 0 | 5 | 0 |
+| C05 탐지 검증 | 0 | 0 | 6 | 0 |
+| C06 지속 개선 | 0 | 2 | 4 | 0 |
+| §2.4 유인 방지 | 0 | 4 | 13 | 0 |
 
-## 11. 可复用锚点（Phase 1+ 优先复用）
+## 11. 재사용 가능한 기준점(Phase 1+ 우선 재사용)
 
-1. **PDP 挂点**：`guard.preToolUse` + `intercept.Match` 是唯一工具调用收敛点，反诱捕风险评估应作为一个新 Decision 来源插入，而非另建钩子。
-2. **审批原语**：`intercept_pending` + decide endpoint + 超时策略，可直接承载"High 风险暂停待审"。
-3. **任务边界声明**：`task_constraints` + 约束注入机制，可扩展承载"只读初始接触模式"等模式标记。
-4. **流量证据**：`traffic/` 的记录代理可作 evidence_refs 的来源，但需补摘要/哈希与脱敏。
-5. **LLM judge**：`intercept.Reviewer` 接口（`intercept/intercept.go:137`）是现成的"模型辅助判定"扩展点，内容可信度检测可作为其一个判定维度，但不可作为唯一判定（任务书 §2.4.2 禁止单一信号）。
-6. **工具目录 DB 化**：`tools` 表 + `ToolResolve` 提供了按 agent 收敛工具面的现成通道，可扩展为任务级工具收敛（只读模式的技术实现）。
+1. **PDP 연결 지점**: `guard.preToolUse` + `intercept.Match` 가 유일한 도구 호출 수렴점이다. 유인 방지 위험 평가는 별도 훅을 만들지 말고 새 Decision 출처로 끼워 넣어야 한다.
+2. **승인 원시 기능**: `intercept_pending` + decide endpoint + 타임아웃 정책이 "High 위험 일시 정지 후 검토 대기"를 그대로 담을 수 있다.
+3. **작업 경계 선언**: `task_constraints` + 제약 주입 메커니즘을 확장해 "읽기 전용 초기 접촉 모드" 같은 모드 표시를 담을 수 있다.
+4. **트래픽 증거**: `traffic/` 의 기록 프록시를 evidence_refs 의 출처로 쓸 수 있으나, 요약/해시와 마스킹을 보완해야 한다.
+5. **LLM judge**: `intercept.Reviewer` 인터페이스(`intercept/intercept.go:137`)는 이미 있는 "모델 보조 판정" 확장 지점이다. 콘텐츠 신뢰도 탐지를 그 판정 차원 중 하나로 둘 수 있으나 유일한 판정으로 삼아서는 안 된다(과업 지시서 §2.4.2 는 단일 신호를 금지).
+6. **도구 목록 DB 화**: `tools` 테이블 + `ToolResolve` 가 agent 별로 도구 면을 좁히는 기존 통로를 제공하며, 작업 수준 도구 축소(읽기 전용 모드의 기술적 구현)로 확장할 수 있다.

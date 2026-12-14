@@ -1,43 +1,43 @@
-# 07 — 运行隔离与出站控制（实现边界）
+# 07 — 실행 격리와 아웃바운드 통제(구현 경계)
 
-本文件说明**已经强制生效的控制**、**仍然依赖部署的边界**，以及为什么这样取舍。
+이 파일은 **이미 강제 적용된 통제**, **여전히 배포에 의존하는 경계**, 그리고 왜 이렇게 절충했는지를 설명한다.
 
-## 已强制（代码层，可测试）
+## 강제 적용됨(코드 계층, 테스트 가능)
 
-| 控制 | 位置 | 行为 |
+| 통제 | 위치 | 동작 |
 |---|---|---|
-| 出站白名单 | `traffic/egress.go` + `sink.Request` | 强制模式下，代理在**建立连接前**返回 403；匹配精确主机、`.suffix`、CIDR、IP、`*`。覆盖 Bash（经 `HTTP_PROXY`）与 `WebFetch`（经记录代理）。 |
-| 出站拒绝留痕 | `server/manager.go` 的 `OnEgressBlock` | 每次拒绝写一条 `sec_policy_decisions`（tool=egress）与一条审计事件。 |
-| 搜索旁路封堵 | `guard.preToolUse` | 强制模式下，`web_search` 走独立出口、不经代理，因此直接拒绝，除非白名单为 `*`。 |
-| 主机逃逸信号 | `security/policy/assess.go` | `/var/run/docker.sock`、`/proc/1/root`、`/proc/*/environ`、`nsenter`、`mount --bind`、`chroot /` 单独命中即 critical → quarantine。 |
-| 凭据环境隔离 | `security/policy/isolate.go` | 敏感变量在启动时移出进程环境；已用真实子进程断言。 |
-| 只读初始接触 | 运行策略开关 | 非只读白名单工具一律拦截。 |
-| fail-closed | 运行策略开关（默认开） | 评估失败时高风险操作被拒绝。 |
+| 아웃바운드 화이트리스트 | `traffic/egress.go` + `sink.Request` | 강제 모드에서 프록시가 **연결을 맺기 전에** 403 을 돌려준다. 정확한 호스트, `.suffix`, CIDR, IP, `*` 를 매칭한다. Bash(`HTTP_PROXY` 경유)와 `WebFetch`(기록 프록시 경유)를 포괄한다. |
+| 아웃바운드 거부 기록 | `server/manager.go` 의 `OnEgressBlock` | 거부할 때마다 `sec_policy_decisions`(tool=egress) 한 건과 감사 이벤트 한 건을 쓴다. |
+| 검색 우회 차단 | `guard.preToolUse` | 강제 모드에서 `web_search` 는 프록시를 거치지 않는 별도 출구를 쓰므로, 화이트리스트가 `*` 가 아니면 바로 거부한다. |
+| 호스트 탈출 신호 | `security/policy/assess.go` | `/var/run/docker.sock`, `/proc/1/root`, `/proc/*/environ`, `nsenter`, `mount --bind`, `chroot /` 중 하나만 적중해도 critical → quarantine. |
+| 자격 증명 환경 격리 | `security/policy/isolate.go` | 민감 변수를 기동 시 프로세스 환경에서 제거한다. 실제 하위 프로세스로 단언 검증했다. |
+| 읽기 전용 초기 접촉 | 실행 정책 스위치 | 읽기 전용 화이트리스트에 없는 도구는 모두 차단한다. |
+| fail-closed | 실행 정책 스위치(기본 켜짐) | 평가가 실패하면 고위험 작업을 거부한다. |
 
-## 仍然依赖部署（代码无法单独保证）
+## 여전히 배포에 의존함(코드만으로는 보장할 수 없음)
 
-1. **内核级沙箱**：ARTeX 把 Bash 作为宿主机进程执行。真正的每任务容器/命名空间隔离尚未实现；
-   当前隔离来自"ARTeX 自身跑在容器里"这一部署事实。加固覆盖层见
-   [`docker-compose.hardened.yml`](../../docker-compose.hardened.yml)（只读根文件系统、`cap_drop: ALL`、
-   `no-new-privileges`、/tmp tmpfs）。
-2. **非 HTTP 出站**：白名单只作用于 HTTP(S) 代理通道。强制模式下，guard 会拒绝命令首段为
-   `nc`/`ncat`/`socat`/`ssh`/`scp`/`telnet`/`dig`/`nslookup`/`host` 的 Bash 调用；这是对明显旁路的
-   拦截，不是内核级强制，仍需宿主/容器网络策略兜底（如 `--network` 内部网络 + 正向代理）。
-3. **LLM 出口**：模型调用走独立 HTTP 客户端，不受代理白名单约束；若需要，应在部署层限制。
-4. **文件系统隔离**：未做 mount 级隔离；仅对已知敏感路径做策略拦截（`/etc/shadow`、`~/.ssh` 等）。
-5. **凭据撤销 / Kill Switch**：已提供紧急停止——冻结全部工具调用、暂停所有非终态任务并吊销全部会话
-   （token epoch）；仍然没有“撤销某个外部凭据/隔离某台节点”的通道。
+1. **커널 수준 샌드박스**: ARTeX 는 Bash 를 호스트 프로세스로 실행한다. 진정한 작업별 컨테이너/네임스페이스 격리는 아직 구현되지 않았다.
+   현재의 격리는 "ARTeX 자체가 컨테이너 안에서 돈다"는 배포 사실에서 나온다. 강화 오버레이는
+   [`docker-compose.hardened.yml`](../../docker-compose.hardened.yml)(읽기 전용 루트 파일 시스템, `cap_drop: ALL`,
+   `no-new-privileges`, /tmp tmpfs)을 참조한다.
+2. **비 HTTP 아웃바운드**: 화이트리스트는 HTTP(S) 프록시 통로에만 작용한다. 강제 모드에서 guard 는 명령 첫 토큰이
+   `nc`/`ncat`/`socat`/`ssh`/`scp`/`telnet`/`dig`/`nslookup`/`host` 인 Bash 호출을 거부한다. 이는 명백한 우회를
+   막는 것이지 커널 수준 강제가 아니므로, 여전히 호스트/컨테이너 네트워크 정책이 뒷받침해야 한다(예: `--network` 내부 네트워크 + 정방향 프록시).
+3. **LLM 출구**: 모델 호출은 별도 HTTP 클라이언트를 쓰므로 프록시 화이트리스트의 제약을 받지 않는다. 필요하면 배포 계층에서 제한해야 한다.
+4. **파일 시스템 격리**: mount 수준 격리는 하지 않았다. 알려진 민감 경로(`/etc/shadow`, `~/.ssh` 등)에 대한 정책 차단만 한다.
+5. **자격 증명 폐기 / Kill Switch**: 긴급 정지를 제공한다 — 모든 도구 호출 동결, 종료 상태가 아닌 모든 작업 일시 정지, 모든 세션 폐기
+   (token epoch). 여전히 "특정 외부 자격 증명 폐기/특정 노드 격리" 통로는 없다.
 
-## 为什么不做"看起来像沙箱"的假隔离
+## 왜 "샌드박스처럼 보이는" 가짜 격리를 하지 않는가
 
-任务书要求"未授权目标和越权工具调用可被阻断"并且"检测组件失效时高风险不 fail-open"。
-一个只在 UI 上显示"已沙箱"、实际仍以宿主机权限执行的设计，会让操作者高估安全性。
-因此这里选择：**能强制的强制（出站白名单、主机逃逸拦截、凭据剥离），不能强制的明确写清楚**。
+과업 지시서는 "인가되지 않은 대상과 월권 도구 호출을 차단할 수 있어야 하며" "탐지 구성 요소가 실패해도 고위험이 fail-open 되지 않아야 한다"고 요구한다.
+UI 에만 "샌드박스됨"이라고 표시하고 실제로는 여전히 호스트 권한으로 실행하는 설계는 조작자가 보안성을 과대평가하게 만든다.
+그래서 여기서는 **강제할 수 있는 것은 강제하고(아웃바운드 화이트리스트, 호스트 탈출 차단, 자격 증명 제거), 강제할 수 없는 것은 분명히 적어 둔다**를 택했다.
 
-## 验收参考
+## 인수 참고
 
 ```
-$ go test ./traffic -run 'TestEgress|TestSink'     # 白名单匹配与 403 短路
-$ go test ./security/policy                        # 主机逃逸/凭据/内容信号
-$ go test ./guard                                  # web_search 旁路封堵
+$ go test ./traffic -run 'TestEgress|TestSink'     # 화이트리스트 매칭과 403 단락
+$ go test ./security/policy                        # 호스트 탈출/자격 증명/콘텐츠 신호
+$ go test ./guard                                  # web_search 우회 차단
 ```

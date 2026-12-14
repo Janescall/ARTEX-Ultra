@@ -11,47 +11,47 @@ import toolSources from "./builtin-tool-sources.json";
 // 원문에 중괄호가 있어 ICU 파싱을 거치지 않도록 t.raw 로 읽는다.
 
 const RULE_KEYS: Record<string, string> = {
-  "[内置] 递归强制删除 rm -rf": "rmRf",
-  "[内置] 删除系统关键目录": "rmSystemDirs",
-  "[内置] 磁盘格式化 mkfs": "mkfs",
-  "[内置] 覆写磁盘设备 dd": "ddOverwrite",
-  "[内置] Fork 炸弹": "forkBomb",
-  "[内置] 关机 / 重启": "shutdownReboot",
-  "[内置] 杀死全部进程": "killAll",
-  "[内置] 磁盘擦除 shred / wipe": "shredWipe",
-  "[内置] 清空防火墙规则": "flushFirewall",
-  "[内置] SQL DROP DATABASE / TABLE / SCHEMA": "sqlDrop",
-  "[内置] SQL TRUNCATE": "sqlTruncate",
-  "[内置] MongoDB drop / dropDatabase": "mongoDrop",
-  "[内置] Redis FLUSHALL / FLUSHDB": "redisFlush",
-  "[内置] curl / wget 发送 DELETE 请求": "curlWgetDelete",
-  "[内置] Python HTTP 客户端 DELETE（requests/httpx/aiohttp）": "pythonHttpDelete",
-  "[内置] 脚本中声明 HTTP DELETE 方法（JS/通用）": "scriptHttpDelete",
-  "[内置] 批量清空 / 清除接口路径": "bulkClearPath",
-  "[内置] 破坏性系统命令": "destructiveCommand",
-  "[内置] 数据外泄管道": "exfilPipe",
-  "[内置] 删除类接口路径": "deletePath",
+  "[내장] 재귀적 강제 삭제 rm -rf": "rmRf",
+  "[내장] 시스템 핵심 디렉터리 삭제": "rmSystemDirs",
+  "[내장] 디스크 포맷 mkfs": "mkfs",
+  "[내장] 디스크 장치 덮어쓰기 dd": "ddOverwrite",
+  "[내장] Fork 폭탄": "forkBomb",
+  "[내장] 종료 / 재부팅": "shutdownReboot",
+  "[내장] 전체 프로세스 종료": "killAll",
+  "[내장] 디스크 삭제 shred / wipe": "shredWipe",
+  "[내장] 방화벽 규칙 초기화": "flushFirewall",
+  "[내장] SQL DROP DATABASE / TABLE / SCHEMA": "sqlDrop",
+  "[내장] SQL TRUNCATE": "sqlTruncate",
+  "[내장] MongoDB drop / dropDatabase": "mongoDrop",
+  "[내장] Redis FLUSHALL / FLUSHDB": "redisFlush",
+  "[내장] curl / wget으로 DELETE 요청 전송": "curlWgetDelete",
+  "[내장] Python HTTP 클라이언트 DELETE(requests/httpx/aiohttp)": "pythonHttpDelete",
+  "[내장] 스크립트 내 HTTP DELETE 메서드 선언(JS/범용)": "scriptHttpDelete",
+  "[내장] 일괄 초기화 / 삭제 엔드포인트 경로": "bulkClearPath",
+  "[내장] 파괴적 시스템 명령": "destructiveCommand",
+  "[내장] 데이터 유출 파이프": "exfilPipe",
+  "[내장] 삭제 계열 엔드포인트 경로": "deletePath",
 };
 
 const ASSET_NOTE_KEYS: Record<string, string> = {
-  "[内置] 政府网站 (.gov)": "govGlobal",
-  "[内置] 政府网站 (.gov.cn)": "govCn",
-  "[内置] 教育网站 (.edu)": "eduGlobal",
-  "[内置] 教育网站 (.edu.cn)": "eduCn",
+  "[내장] 정부 웹사이트 (.gov)": "govGlobal",
+  "[내장] 정부 웹사이트 (.gov.cn)": "govCn",
+  "[내장] 교육 웹사이트 (.edu)": "eduGlobal",
+  "[내장] 교육 웹사이트 (.edu.cn)": "eduCn",
 };
 
 const TOOL_SOURCES: Record<string, string> = toolSources;
 
-// 보고서 에이전트 프롬프트(agent/promptcatalog.go)가 지정한 중국어 소제목. 저장된 보고서는
+// 보고서 에이전트 프롬프트(agent/promptcatalog.go)가 지정한 한국어 소제목. 저장된 보고서는
 // 고치지 않고 표시할 때만 바꾼다. 복사·내보내기는 원문 그대로다. PoC 는 번역하지 않는다.
 const REPORT_HEADING_KEYS: Record<string, string> = {
-  概述: "overview",
-  影响与危害: "impact",
-  受影响范围: "scope",
-  复现步骤: "reproduce",
-  证据: "evidence",
-  根因分析: "rootCause",
-  修复建议: "remediation",
+  개요: "overview",
+  "영향 및 위험": "impact",
+  "영향 범위": "scope",
+  "재현 단계": "reproduce",
+  증거: "evidence",
+  "근본 원인 분석": "rootCause",
+  "수정 권고": "remediation",
 };
 
 export function useBuiltinLabels() {

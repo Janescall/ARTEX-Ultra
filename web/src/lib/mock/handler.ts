@@ -1,6 +1,6 @@
-// Mock 路由：把 (method, path) 映射到 lib/mock/data 的静态数据。
-// 未命中的一律返回安全默认（[] / {} / {ok:true}），保证任何页面都不崩。
-// 只在 NEXT_PUBLIC_MOCK=1 时经由 api.ts 的 http() 短路进入这里。
+// Mock 라우트: (method, path) 를 lib/mock/data 의 정적 데이터에 대응시킨다.
+// 일치하지 않으면 모두 안전한 기본값([] / {} / {ok:true})을 반환해 어떤 페이지도 깨지지 않게 한다.
+// NEXT_PUBLIC_MOCK=1 일 때만 api.ts 의 http() 가 단락되어 이곳으로 들어온다.
 
 import {
   classifyCompanyScopeLine,
@@ -52,10 +52,10 @@ const mockConversations = structuredClone(D.conversations);
 const mockRetests: FindingRetest[] = [];
 const mockRetestMessages: Record<number, Activity[]> = {};
 
-// ── 关联流量证据(finding traffic) ─────────────────────────────────────────────
-// 后端把请求/响应快照独立存到 evidence 表,前端详情页用 FindingTrafficPanel 展示。
-// demo 里为部分漏洞预置绑定,快照直接引用 mock 抓包(data.traffic.exchanges),
-// 其余漏洞返回空绑定。缺了这套路由,详情页会因读到空对象、访问 bindings.length 崩整页。
+// ── 연결된 트래픽 증거(finding traffic) ─────────────────────────────────────────────
+// 백엔드는 요청/응답 스냅숏을 evidence 테이블에 따로 저장하고, 프런트엔드 상세 페이지는 FindingTrafficPanel 로 보여 준다.
+// demo 에서는 일부 취약점에 연결을 미리 넣어 두고, 스냅숏은 mock 캡처(data.traffic.exchanges)를 그대로 참조한다.
+// 나머지 취약점은 빈 연결을 반환한다. 이 라우트가 없으면 상세 페이지가 빈 객체를 읽어 bindings.length 에 접근하다 페이지 전체가 깨진다.
 const mockExchangeById = new Map((D.traffic.exchanges ?? []).map((exchange) => [exchange.id, exchange]));
 
 interface MockBindingSeed {
@@ -64,8 +64,8 @@ interface MockBindingSeed {
   note?: string;
 }
 
-// 每条漏洞预置的流量证据(finding id → 绑定的抓包)。选取与漏洞语义对应的请求,
-// 让 demo 详情页的「关联流量」区块看起来真实。
+// 취약점별로 미리 넣어 둔 트래픽 증거(finding id → 연결된 캡처). 취약점 의미에 맞는 요청을 골라
+// demo 상세 페이지의 '연결된 트래픽' 영역이 실제처럼 보이게 한다.
 const mockFindingTrafficSeeds: Record<string, MockBindingSeed[]> = {
   "f-1": [
     {
@@ -103,7 +103,7 @@ const mockFindingTrafficSeeds: Record<string, MockBindingSeed[]> = {
   ],
 };
 
-// demo 用固定报文正文,避免详情页 Request/Response 空白。
+// demo 는 고정된 메시지 본문을 써서 상세 페이지 Request/Response 가 비어 보이지 않게 한다.
 const mockEvidenceBodies: Record<string, { req: string; resp: string }> = {
   "x-2": {
     req: "q=1' AND 1=CONVERT(int,@@version)--",
@@ -124,7 +124,7 @@ const mockEvidenceBodies: Record<string, { req: string; resp: string }> = {
   "x-19": { req: "[psexec] acme/svc_deploy@10.10.10.10", resp: "[*] Got SYSTEM on DC01" },
 };
 
-// 运行期状态:finding id → 绑定列表(可增删改序,demo 内存态)。首次访问按种子初始化。
+// 실행 중 상태: finding id → 연결 목록(추가·삭제·수정·정렬 가능, demo 메모리 상태). 처음 접근할 때 시드로 초기화한다.
 const mockFindingTraffic: Record<string, FindingTrafficBinding[]> = {};
 const mockFindingTrafficVersion: Record<string, number> = {};
 let mockBindingSeq = 900;
@@ -136,7 +136,7 @@ function mockBuildSnapshot(trafficId: string): TrafficEvidenceSnapshot {
   try {
     if (exchange) pathAndQuery = new URL(exchange.url).pathname + new URL(exchange.url).search;
   } catch {
-    // 保底用根路径。
+    // 최후 수단으로 루트 경로를 쓴다.
   }
   const body = mockEvidenceBodies[trafficId];
   return {
@@ -178,7 +178,7 @@ function mockTrafficSummary(findingID: string): FindingTraffic {
   const bindings = mockTrafficBindings(findingID).map((binding, index) => ({
     ...binding,
     position: index,
-    // 列表/摘要接口剥掉报文头,与后端 trafficSummary 一致。
+    // 목록/요약 API 는 메시지 헤더를 벗겨 낸다. 백엔드 trafficSummary 와 같다.
     snapshot: { ...binding.snapshot, req_head: "", resp_head: "" },
   }));
   const version = mockFindingTrafficVersion[findingID] ?? 1;
@@ -487,8 +487,8 @@ function mockAssetMatchesDSL(asset: Asset, dsl: string): boolean {
   return query.split(/\s+/).every((term) => haystack.includes(term));
 }
 
-// mockFilterFindings 应用发现页的公共筛选(严重度/状态/类型/任务/关键词),资产
-// 子树筛选另走 mockApplyAssetScope —— 与后端 FindingFilter.where() 的分工一致。
+// mockFilterFindings 는 취약점 페이지의 공통 필터(심각도/상태/유형/작업/키워드)를 적용하고, 자산
+// 하위 트리 필터는 mockApplyAssetScope 가 따로 맡는다. 백엔드 FindingFilter.where() 의 분담과 같다.
 function mockFilterFindings(q: URLSearchParams): (typeof mockFindings)[number][] {
   let list = mockFindings.filter((finding) => mockFindingMatchesQuery(finding, q.get("q")));
   const severity = q.get("severity");
@@ -513,15 +513,15 @@ function mockFindingMatchesQuery(finding: (typeof mockFindings)[number], query: 
   );
 }
 
-// ── 「按资产」视图 ────────────────────────────────────────────────────────────
-// 后端把树建在 db/finding_assets.go 里(只收有发现的资产 + 逐层补齐祖先,计数沿
-// 祖先链去重累加)。这里用同一套父子优先级在内存里重放一遍,让 demo 模式的层级、
-// 计数、子树筛选与真后端保持一致。
+// ── '자산별' 보기 ────────────────────────────────────────────────────────────
+// 백엔드는 트리를 db/finding_assets.go 에서 만든다(취약점이 있는 자산만 모으고 조상을 단계별로 채우며, 수는
+// 조상 체인을 따라 중복 제거 후 누적). 여기서는 같은 부모-자식 우선순위로 메모리에서 한 번 재현해, demo 모드의 계층,
+// 수, 하위 트리 필터를 실제 백엔드와 일치시킨다.
 
 const UNASSIGNED_ASSET = "__none__";
 
 function mockAssetLabel(asset: (typeof mockAssets)[number]): string {
-  // 没有 URL 的服务补端口,否则标签会和宿主 IP/域名那行完全一样(与后端一致)。
+  // URL 이 없는 서비스는 포트를 붙인다. 그러지 않으면 라벨이 호스트 IP/도메인 행과 똑같아진다(백엔드와 같음).
   if (asset.type === "service" && !asset.url) {
     const host = asset.domain || asset.ip;
     if (host && asset.port) return `${host}:${asset.port}`;
@@ -529,7 +529,7 @@ function mockAssetLabel(asset: (typeof mockAssets)[number]): string {
   return asset.url || asset.domain || asset.ip || asset.app_name || `#${asset.id}`;
 }
 
-// mockAssetHost 与后端 hostPortOf 一致:优先 domain,其次 URL 里的 host,最后 ip。
+// mockAssetHost 는 백엔드 hostPortOf 와 같다: domain 우선, 다음은 URL 의 host, 마지막은 ip.
 function mockAssetHost(asset: (typeof mockAssets)[number]): { host: string; port: number } {
   let host = asset.domain ?? "";
   let port = asset.port ?? 0;
@@ -539,7 +539,7 @@ function mockAssetHost(asset: (typeof mockAssets)[number]): { host: string; port
       host = url.hostname.replace(/^\[|\]$/g, "");
       if (!port) port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
     } catch {
-      // 非法 URL 就退回 ip。
+      // URL 이 잘못됐으면 ip 로 물러난다.
     }
   }
   if (!host) host = asset.ip ?? "";
@@ -562,14 +562,14 @@ interface MockAssetTreeNode {
   last_found_at: string;
 }
 
-// mockBuildAssetTree 从一批(已按其它条件筛过的)发现构建资产树。
+// mockBuildAssetTree 는 (다른 조건으로 이미 걸러진) 취약점 묶음에서 자산 트리를 만든다.
 function mockBuildAssetTree(list: (typeof mockFindings)[number][]): MockAssetTreeNode[] {
   const hit = new Set<number>();
   for (const finding of list) {
     for (const ref of finding.assets ?? []) hit.add(Number(ref.id));
   }
 
-  // 收集命中的资产 + 逐层补齐祖先(宿主 service / 子域名 / IP / 根域名)。
+  // 일치한 자산을 모으고 조상(호스트 service / 서브도메인 / IP / 루트 도메인)을 단계별로 채운다.
   const picked = new Map<number, (typeof mockAssets)[number]>();
   for (const asset of mockAssets) if (hit.has(asset.id)) picked.set(asset.id, asset);
   for (let round = 0; round < 4; round++) {
@@ -617,7 +617,7 @@ function mockBuildAssetTree(list: (typeof mockFindings)[number][]): MockAssetTre
     });
   }
 
-  // 父子关系:与 db/finding_assets.go 的 firstOf 优先级顺序一致。
+  // 부모-자식 관계: db/finding_assets.go 의 firstOf 우선순위 순서와 같다.
   const find = (predicate: (a: (typeof mockAssets)[number]) => boolean) => {
     const asset = [...picked.values()].find(predicate);
     return asset ? key(asset.id) : "";
@@ -651,7 +651,7 @@ function mockBuildAssetTree(list: (typeof mockFindings)[number][]): MockAssetTre
     }
   }
 
-  // 企业层:只给确实有归属的顶层资产(根域名 / IP / 应用)补,没有归属就自己是顶层。
+  // 기업 계층: 실제로 소속이 있는 최상위 자산(루트 도메인 / IP / 앱)에만 붙이고, 소속이 없으면 그 자신이 최상위다.
   for (const node of [...nodes.values()]) {
     if (node.parent || !node.company_id) continue;
     if (!["root_domain", "ip", "app"].includes(node.kind)) continue;
@@ -677,7 +677,7 @@ function mockBuildAssetTree(list: (typeof mockFindings)[number][]): MockAssetTre
     parentOf.set(node.key, companyKey);
   }
 
-  // 计数:一条发现沿它每个资产的祖先链向上,收集去重后的 key 集合再逐个 +1。
+  // 수 세기: 취약점 하나가 각 자산의 조상 체인을 따라 올라가며 중복 제거된 key 집합을 모은 뒤 하나씩 +1 한다.
   const unassigned: MockAssetTreeNode = {
     key: UNASSIGNED_ASSET,
     kind: "none",
@@ -725,8 +725,8 @@ function mockBuildAssetTree(list: (typeof mockFindings)[number][]): MockAssetTre
   return out;
 }
 
-// mockAssetScopeIds 把资产树节点 key 展开成整棵子树的资产 id 集合,与后端
-// applyAssetScope 同义。miss=true 表示该节点在当前筛选下不存在 → 结果恒空。
+// mockAssetScopeIds 는 자산 트리 노드 key 를 하위 트리 전체의 자산 id 집합으로 펼친다. 백엔드
+// applyAssetScope 와 같은 의미다. miss=true 는 그 노드가 현재 필터에서 없다는 뜻이며 → 결과는 항상 비어 있다.
 function mockAssetScopeIds(
   scope: string,
   list: (typeof mockFindings)[number][],
@@ -755,8 +755,8 @@ function mockAssetScopeIds(
   return { ids, none: false, miss: ids.size === 0 };
 }
 
-// mockApplyAssetScope 按 asset_scope 收窄一批发现。「未关联」同时收 assets 为空
-// 与指向已删资产的发现,和树上那个桶的口径一致。
+// mockApplyAssetScope 는 asset_scope 로 취약점 묶음을 좁힌다. '연결 없음'은 assets 가 비어 있는 것과
+// 삭제된 자산을 가리키는 취약점을 함께 받으며, 트리의 해당 묶음 기준과 같다.
 function mockApplyAssetScope(
   list: (typeof mockFindings)[number][],
   scope: string | null,
@@ -842,7 +842,7 @@ function mockProfileResolution(profileID: number | undefined, source: TaskLLMRes
 }
 
 // Mirrors the backend precedence in server/task_resolution.go:
-// Agent 绑定 → 任务 LLM 配置链 → 全局配置 → 环境配置。
+// Agent 바인딩 → 작업 LLM 설정 체인 → 전역 설정 → 환경 설정.
 function mockRoleResolution(task: Task, agentKey: "mainagent" | "planner" | "worker"): TaskLLMResolution {
   const agent = D.agents.find((item) => item.key === agentKey);
   if (agent?.llm_profile_id) {
@@ -1089,7 +1089,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
   }
 
-  // ── auth：让 demo 直接进主界面 ──
+  // ── auth: demo 가 바로 메인 화면으로 들어가게 한다 ──
   if (path === "/auth/status") return { initialized: true };
   if (path === "/auth/login" || path === "/auth/init") return { token: "mock-demo" };
   if (path === "/auth/change-password") return { ok: true };
@@ -1500,7 +1500,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       }
       const numId = Number(id.replace(/\D/g, "")) || 0;
       if (b.mode === "hard") {
-        // 真删除:从列表移除,返回级联删除计数。
+        // 실제 삭제: 목록에서 제거하고 연쇄 삭제 수를 반환한다.
         mockIntents.splice(index, 1);
         return {
           id: numId,
@@ -1513,7 +1513,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
           },
         };
       }
-      // 假删除(默认):置 deleted + 记删除原因,保留节点。
+      // 소프트 삭제(기본): deleted 로 두고 삭제 사유를 기록하며 노드는 남긴다.
       intent.state = "deleted";
       intent.delete_reason = String(b.reason ?? "");
       return { id: numId, state: "deleted" };
@@ -1552,12 +1552,12 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { active: mockActiveTask };
   }
 
-  // ── 覆盖度 / 覆盖图 / 资产关联（任务维度）──
+  // ── 커버리지 / 커버리지 그래프 / 자산 연결(작업 단위) ──
   if (seg[0] === "tasks" && seg[2] === "coverage" && seg.length === 3) return D.coverage;
   if (seg[0] === "tasks" && seg[2] === "coverage-graph") return D.coverageGraph;
   if (seg[0] === "tasks" && seg[2] === "asset-refs") return D.assetRefsFor(Number(q.get("asset_id") ?? 0));
 
-  // ── 任务测试范围（增删查）──
+  // ── 작업 테스트 범위(추가·삭제·조회) ──
   if (seg[0] === "tasks" && seg[2] === "scope" && seg.length === 3 && m === "GET") {
     return { scope: mockTaskScopes.get(seg[1]) ?? [] };
   }
@@ -1586,7 +1586,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { ok: true };
   }
 
-  // ── 全局 llm_usage 聚合（仪表盘新版视图，demo）──
+  // ── 전역 llm_usage 집계(대시보드 새 보기, demo) ──
   if (path === "/tokens/usage")
     return {
       by_profile: [
@@ -1625,7 +1625,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       ],
     };
 
-  // ── 按模型 token 用量（demo：一条示例）──
+  // ── 모델별 token 사용량(demo: 예시 한 건) ──
   if (path === "/llm/records/by-model")
     return {
       models: [
@@ -1648,7 +1648,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       ],
     };
 
-  // ── 工作空间文件管理器（demo：静态示例树；写/建/删走下方写兜底 {ok:true}）──
+  // ── 작업 공간 파일 관리자(demo: 정적 예시 트리. 쓰기/생성/삭제는 아래 쓰기 기본 처리 {ok:true} 로 감) ──
   if (path === "/workspace/list") return D.workspaceList(q.get("path") ?? "");
   if (path === "/workspace/read") return D.workspaceRead(q.get("path") ?? "");
 
@@ -1897,7 +1897,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/exploration/frontier") return D.frontier;
   if (path === "/exploration/findings/stats") {
     const vulnclasses = Array.from(new Set(mockFindings.map((f) => f.vulnclass))).sort();
-    // 「按任务」下拉:有漏洞的任务 + 描述 + 条数(mock 任务 id 是字符串,直接当 id 用)。
+    // '작업별' 드롭다운: 취약점이 있는 작업 + 설명 + 건수(mock 작업 id 는 문자열이라 그대로 id 로 씀).
     const taskMap = new Map<string, { name: string; description: string; count: number }>();
     for (const f of mockFindings) {
       if (!f.task_id) continue;
@@ -2052,7 +2052,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       queued: false,
     };
   }
-  // 关联流量证据:列表 / 绑定 / 编辑 / 解绑 / 排序 / 单条报文详情(demo 内存态)。
+  // 연결된 트래픽 증거: 목록 / 연결 / 편집 / 연결 해제 / 정렬 / 메시지 단건 상세(demo 메모리 상태).
   // seg = ["exploration","findings",<id>,"traffic", ...]
   if (seg[0] === "exploration" && seg[1] === "findings" && seg[3] === "traffic") {
     const findingID = seg[2];
@@ -2062,7 +2062,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       mockFindingTrafficVersion[findingID] = (mockFindingTrafficVersion[findingID] ?? 1) + 1;
     };
 
-    // 单条报文详情:GET /traffic/{binding_id}
+    // 메시지 단건 상세: GET /traffic/{binding_id}
     if (seg.length === 5 && seg[4] !== "order" && m === "GET") {
       const binding = bindings.find((item) => item.id === seg[4]);
       if (!binding) throw new Error("Evidence not found");
@@ -2073,7 +2073,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         response: mockEvidencePreview(body.resp),
       };
     }
-    // 报文正文分页:GET /traffic/{binding_id}/body —— demo 正文不截断,直接返回空续页。
+    // 메시지 본문 페이지: GET /traffic/{binding_id}/body — demo 본문은 잘리지 않으므로 빈 다음 페이지를 바로 반환한다.
     if (seg.length === 6 && seg[5] === "body" && m === "GET") {
       const binding = bindings.find((item) => item.id === seg[4]);
       if (!binding) throw new Error("Evidence not found");
@@ -2081,7 +2081,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       const side = q.get("side") === "request" ? body.req : body.resp;
       return mockEvidencePreview(side);
     }
-    // 绑定流量:POST /traffic
+    // 트래픽 연결: POST /traffic
     if (seg.length === 4 && m === "POST") {
       const refs = Array.isArray(b.traffic_refs) ? (b.traffic_refs as MockBindingSeed[]) : [];
       for (const ref of refs) {
@@ -2100,14 +2100,14 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       bumpVersion();
       return mockTrafficSummary(findingID);
     }
-    // 排序:PUT /traffic/order
+    // 정렬: PUT /traffic/order
     if (seg.length === 5 && seg[4] === "order" && m === "PUT") {
       const order = Array.isArray(b.binding_ids) ? (b.binding_ids as string[]) : [];
       bindings.sort((left, right) => order.indexOf(left.id) - order.indexOf(right.id));
       bumpVersion();
       return mockTrafficSummary(findingID);
     }
-    // 编辑说明 / 解绑:PATCH|DELETE /traffic/{binding_id}
+    // 설명 편집 / 연결 해제: PATCH|DELETE /traffic/{binding_id}
     if (seg.length === 5 && (m === "PATCH" || m === "DELETE")) {
       const index = bindings.findIndex((item) => item.id === seg[4]);
       if (index < 0) throw new Error("Evidence not found");
@@ -2120,10 +2120,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       bumpVersion();
       return mockTrafficSummary(findingID);
     }
-    // 列表:GET /traffic
+    // 목록: GET /traffic
     return mockTrafficSummary(findingID);
   }
-  // 单条 finding:GET 详情 / PATCH 改状态/严重度/名称/类别(demo 直接改内存对象)。
+  // finding 단건: GET 상세 / PATCH 로 상태/심각도/이름/분류 변경(demo 는 메모리 객체를 직접 수정).
   if (seg[0] === "exploration" && seg[1] === "findings" && seg.length === 3 && seg[2] !== "stats") {
     const f = mockFindings.find((x) => x.id === seg[2]);
     if (!f) return {};
@@ -2149,8 +2149,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
   }
   if (path === "/exploration/findings") {
-    // finding_id=id：真后端用独立表行 id 作为状态/详情句柄,mock 里用自身 id 顶上。
-    // report 仅详情接口返回,列表剥掉(与后端一致)。
+    // finding_id=id: 실제 백엔드는 독립 테이블 행 id 를 상태/상세 핸들로 쓰고, mock 에서는 자기 id 로 대신한다.
+    // report 는 상세 API 만 반환하고 목록에서는 벗겨 낸다(백엔드와 같음).
     const withFid = (f: (typeof mockFindings)[number]) => ({
       ...f,
       report: undefined,
@@ -2167,7 +2167,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
           ...(f.task_id !== task ? { inherited: true, source_task_id: f.task_id } : {}),
         }));
     }
-    // 全局:带 page/limit → 分页对象;否则裸数组(dashboard)。
+    // 전역: page/limit 가 있으면 → 페이지 객체, 없으면 맨 배열(dashboard).
     if (!q.has("page") && !q.has("limit")) return mockFindings.map(withFid);
     const sev = { critical: 4, high: 3, medium: 2, low: 1 } as const;
     const list = mockApplyAssetScope(mockFilterFindings(q), q.get("asset_scope"));
@@ -2206,8 +2206,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
   }
   if (path === "/exploration/graph") return D.explorationGraph;
-  // 播报板:和后端 /exploration/nodes 同语义 —— 按创建顺序(mock 里用 ts + id)分页,
-  // 并带上这一页涉及的边与边另一端的节点。
+  // 중계판: 백엔드 /exploration/nodes 와 같은 의미. 생성 순서(mock 에서는 ts + id)로 페이지를 나누고,
+  // 이 페이지에 걸친 엣지와 엣지 반대편 노드를 함께 실어 보낸다.
   if (path === "/exploration/nodes") {
     const all = D.explorationGraph.nodes;
     const kinds = new Set((q.get("kind") ?? "").split(",").filter(Boolean));
@@ -2222,7 +2222,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       .filter(
         (n) =>
           !needle ||
-          // 内容 / 来源 / 节点 id 任一命中即可(id 兼容「#41」写法)。
+          // 내용 / 출처 / 노드 id 중 하나만 일치하면 된다(id 는 '#41' 표기도 허용).
           `${n.payload ?? ""} ${n.origin} ${n.id}`.toLowerCase().includes(needle.replace(/^#/, "")),
       )
       .sort((a, b) => {
@@ -2240,7 +2240,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         if (node) refs[id] = node;
       }
     }
-    // 顺带带上本页节点(含邻居)锚定的资产,供展开时展示。
+    // 이 페이지 노드(이웃 포함)에 앵커된 자산을 함께 실어 펼칠 때 보여 준다.
     const assets: Record<string, ReturnType<typeof D.nodeAssetsFor>> = {};
     for (const id of new Set([...onPage, ...Object.keys(refs)])) {
       const anchored = D.nodeAssetsFor(id);
@@ -2279,7 +2279,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
   if (path === "/gc") return { removed: 0 };
 
-  // ── 工具执行历史 ──
+  // ── 도구 실행 이력 ──
   if (path === "/commands" && m === "GET") return { commands: D.commandRecords, total: D.commandRecords.length };
   if (path === "/commands/stats" && m === "GET") {
     const tally = new Map<string, { tool: string; total: number; errors: number }>();
@@ -2432,7 +2432,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "mcp" && seg[2] === "refresh") return { tools: D.mcpToolsById[Number(seg[1])] ?? [] };
   if (seg[0] === "mcp" && seg.length === 2 && m === "DELETE") return { deleted: Number(seg[1]) };
 
-  // ── scopesentry（demo：未配置）──
+  // ── scopesentry(demo: 설정 안 됨) ──
   if (path === "/sync/scopesentry/status")
     return { exists: false, configured: false, enabled: false, reachable: false, tools: [] };
   if (path === "/sync/scopesentry/projects") return { projects: [], tag: {} };
@@ -2494,7 +2494,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       throw new Error("Invalid decision source");
     const filtered = mockInterceptHistory.filter((row) => {
       const source =
-        row.decision_source || (row.rule_id ? "rule" : row.reason?.startsWith("[模型]") ? "model" : "unknown");
+        row.decision_source || (row.rule_id ? "rule" : row.reason?.startsWith("[모델]") ? "model" : "unknown");
       return (
         (seg[1] !== "task" || row.task_id === decodeURIComponent(seg[2])) &&
         (!status || row.status === status) &&
@@ -2535,17 +2535,17 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       daily: [],
     };
 
-  // ── 旁路提问(/btw)：demo 无旁路会话 ──
-  // 必须显式命中：路径以 s 结尾会被下面的读兜底判成集合返回 []，items 就成了 undefined。
+  // ── 곁질문(/btw): demo 에는 곁질문 세션이 없음 ──
+  // 반드시 명시적으로 일치시켜야 한다: 경로가 s 로 끝나면 아래 읽기 기본 처리가 컬렉션으로 판단해 [] 를 반환하고, items 가 undefined 가 된다.
   if (seg.at(-1) === "side-questions") {
     if (m === "GET") return { items: [], current: null, next_cursor: 0, snapshot: null };
     if (m === "POST") throw new Error("Follow-up questions are not supported in demo mode");
   }
 
-  // ── 写操作兜底：成功但不落库 ──
+  // ── 쓰기 작업 기본 처리: 성공으로 응답하지만 저장하지 않음 ──
   if (["POST", "PUT", "PATCH", "DELETE"].includes(m)) return { ok: true };
 
-  // ── 读兜底：集合类给 []，其余 {} ──
+  // ── 읽기 기본 처리: 컬렉션은 [], 나머지는 {} ──
   return /(\/(tasks|profiles|conversations|rules|history|projects|tokens|agents|servers|skills|tools|findings|intents)s?$)|s$/.test(
     path,
   )

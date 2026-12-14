@@ -35,8 +35,8 @@ export function NavUser({
 
   function handleLogout() {
     auth.clearToken();
-    // 硬跳转：让浏览器用已清除的 cookie 发起全新请求，
-    // middleware 才能正确读到空 token 并放行 /login
+    // 강제 이동: 브라우저가 지워진 cookie 로 완전히 새 요청을 보내게 해야
+    // middleware 가 빈 token 을 제대로 읽고 /login 을 통과시킨다
     window.location.href = "/login";
   }
 

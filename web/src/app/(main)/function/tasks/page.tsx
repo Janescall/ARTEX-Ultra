@@ -160,7 +160,7 @@ function appendUploads(desc: string, atts: ChatAttachment[], t: Translator): str
 }
 
 // POLL_MS is the task-list refresh interval. Task state moves on the server (planner /
-// worker), so the list has to be pulled; 10s is plenty for status / 进度 / token 变化.
+// worker), so the list has to be pulled; 10s is plenty for status / 진행률 / token 변화.
 const POLL_MS = 10_000;
 const MAX_SOURCE_TASKS = 8;
 
@@ -236,13 +236,13 @@ function fmtDateTime(unix?: number): string {
 // 값(순서 포함)만 둔다.
 const STATUS_OPTIONS: readonly TaskStatus[] = ["created", "queued", "running", "paused", "done", "failed", "timeout"];
 
-// Select 不接受空字符串 value,所以「无分类」在筛选器、新建表单和批量移动里
-// 统一用这个哨兵值,提交时再翻译成后端的 null。
+// Select 는 빈 문자열 value 를 받지 않으므로 '분류 없음'은 필터, 새 작업 폼, 일괄 이동에서
+// 모두 이 센티넬 값을 쓰고, 제출할 때 백엔드의 null 로 바꾼다.
 const UNCATEGORIZED_VALUE = "uncategorized";
 
-// 可暂停 = 非终态且未暂停,与后端 applyTaskControlWithCause 的门控一致
-// (done/failed/timeout 为终态);paused 才可继续。行内按钮与批量控制共用此判断,
-// 两边不会出现一个可点、另一个不可点的分歧。
+// 일시 정지 가능 = 최종 상태가 아니고 일시 정지되지 않음. 백엔드 applyTaskControlWithCause 의 조건과 같다
+// (done/failed/timeout 이 최종 상태). paused 만 재개할 수 있다. 행 내 버튼과 일괄 제어가 이 판단을 함께 쓰므로,
+// 한쪽은 누를 수 있는데 다른 쪽은 못 누르는 불일치가 생기지 않는다.
 const PAUSABLE_STATUSES = new Set<TaskStatus>(["created", "queued", "running"]);
 const ARCHIVABLE_STATUSES = new Set<TaskStatus>(["paused", "done", "failed", "timeout"]);
 
@@ -401,7 +401,7 @@ export default function TasksPage() {
     [ordered, page, pageSize],
   );
 
-  // 多选删除:选择跨翻页/筛选保留,只在任务真的消失(被删或后端不再返回)时收敛。
+  // 다중 선택 삭제: 선택은 페이지 이동/필터를 넘어 유지되며, 작업이 실제로 사라졌을 때(삭제됐거나 백엔드가 더 이상 반환하지 않을 때)만 정리한다.
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set());
 
   React.useEffect(() => {
@@ -513,11 +513,11 @@ export default function TasksPage() {
     if (!categories.some((category) => String(category.id) === categoryFilter)) setCategoryFilter("all");
   }, [categories, categoriesLoaded, categoryFilter]);
 
-  // 只在确有 running 任务时才每秒 tick——其余情况「运行时长」是静态值,空转的 tick 会白白
-  // 重渲染整张表。
+  // running 작업이 실제로 있을 때만 매초 tick 한다. 그 밖의 경우 '실행 시간'은 고정값이라 헛도는 tick 은 괜히
+  // 표 전체를 다시 렌더링한다.
   const hasRunning = React.useMemo(() => tasks.some((t) => t.status === "running"), [tasks]);
 
-  // tick every second so running tasks' 运行时长 counts up live.
+  // tick every second so running tasks' 실행 시간 counts up live.
   React.useEffect(() => {
     if (!hasRunning) return;
     setNowSec(Math.floor(Date.now() / 1000));
@@ -543,9 +543,9 @@ export default function TasksPage() {
     [load, t],
   );
 
-  // controlTask 是行内暂停/继续:批量走 controlTasksBatch,单行走单任务接口,省去
-  // 「先勾选再点批量」。清空 lastRef 让下一次轮询即使负载相同也照单接收,否则状态
-  // 回写会被去重挡掉、按钮看起来没反应。
+  // controlTask 는 행 내 일시 정지/재개다: 일괄은 controlTasksBatch, 단일 행은 단일 작업 API 를 써서
+  // '먼저 체크한 뒤 일괄 실행'을 거치지 않게 한다. lastRef 를 비워 다음 폴링이 같은 응답이어도 그대로 받아들이게 한다. 그러지 않으면 상태
+  // 반영이 중복 제거에 막혀 버튼이 반응하지 않는 것처럼 보인다.
   const controlTask = React.useCallback(
     async (id: string, action: "pause" | "resume") => {
       try {
@@ -558,7 +558,7 @@ export default function TasksPage() {
       } catch (e) {
         toast.error(t("toast.controlFailed", { action, msg: (e as Error).message }));
       } finally {
-        // 无论成败都刷新:失败多半是状态已变化,重新拉取才能让按钮回到正确形态。
+        // 성공이든 실패든 새로 고친다: 실패는 대개 상태가 이미 바뀐 경우라, 다시 가져와야 버튼이 올바른 모양으로 돌아온다.
         lastRef.current = "";
         load();
       }
@@ -613,8 +613,8 @@ export default function TasksPage() {
     [load, t],
   );
 
-  // deleteTasks 逐个删除所选任务:后端没有批量接口,且单次删除会连带清理资产/流量/文件,
-  // 串行执行以免一次性打爆后端;成功的从选中集移除,失败的保留以便重试。
+  // deleteTasks 는 선택한 작업을 하나씩 삭제한다: 백엔드에 일괄 API 가 없고 단건 삭제가 자산/트래픽/파일까지 함께 정리하므로,
+  // 백엔드에 한꺼번에 부하가 몰리지 않게 순차 실행한다. 성공한 것은 선택 집합에서 빼고, 실패한 것은 재시도할 수 있게 남긴다.
   const deleteTasks = React.useCallback(
     async (ids: string[], options: DeleteTaskOptions, onProgress: (done: number) => void) => {
       const total: DeleteCounts = {
@@ -752,7 +752,7 @@ export default function TasksPage() {
     [batchControlling, load, t],
   );
 
-  // 后端把整批分类写入放在一个事务里，所以失败项只可能是勾选后又被删掉的任务。
+  // 백엔드는 분류 일괄 기록을 한 트랜잭션에서 처리하므로, 실패 항목은 체크한 뒤 삭제된 작업뿐이다.
   const moveSelectedTasksCategory = React.useCallback(
     async (categoryID?: number) => {
       const ids = [...selectedIds];
@@ -1001,8 +1001,8 @@ export default function TasksPage() {
                       <TaskRow
                         key={task.id}
                         task={task}
-                        // running 任务才吃 nowSec;其余行传 0 —— props 不变,memo 就能拦下每秒 tick
-                        // 带来的整表重渲染,只让在跑的那几行走时长。
+                        // running 작업만 nowSec 을 받고 나머지 행은 0 을 넘긴다. props 가 바뀌지 않으니 memo 가 매초 tick 으로 인한
+                        // 표 전체 재렌더링을 막고, 실행 중인 행만 시간이 흐른다.
                         nowSec={task.status === "running" ? nowSec : 0}
                         onDelete={deleteTask}
                         onControl={controlTask}
@@ -1173,7 +1173,7 @@ function ConcurrencySettingsDialog() {
   );
 }
 
-// TaskRow renders one row of the task table. Memoized so the per-second 运行时长 tick and
+// TaskRow renders one row of the task table. Memoized so the per-second 실행 시간 tick and
 // the POLL_MS list refresh only re-render the rows whose data actually moved — a table page
 // is 20 rows × (StatusBadge + Link + a Radix AlertDialog tree), far too heavy to rebuild
 // wholesale on every parent render.
@@ -1449,15 +1449,15 @@ function TaskPinAction({ task, onTogglePinned }: { task: Task; onTogglePinned: (
   );
 }
 
-// 三态图标分开写而非嵌套三元:仓库 Biome 基线禁 noNestedTernary。
+// 세 가지 상태 아이콘을 중첩 삼항 대신 따로 쓴다: 저장소 Biome 기준선이 noNestedTernary 를 금지한다.
 function taskControlIcon(pending: boolean, action: "pause" | "resume" | null) {
   if (pending) return <Loader2Icon className="animate-spin" />;
   if (action === "resume") return <PlayIcon />;
   return <PauseIcon />;
 }
 
-// TaskControlButton 是行内的暂停/继续开关。终态任务渲染为 disabled 而不是隐藏,
-// 这样各行操作列宽度一致,按钮位置不会随状态跳动。
+// TaskControlButton 은 행 내 일시 정지/재개 스위치다. 최종 상태 작업은 숨기지 않고 disabled 로 렌더링해,
+// 행마다 작업 열 너비가 같고 버튼 위치가 상태에 따라 튀지 않게 한다.
 function TaskControlButton({
   task,
   onControl,
@@ -2055,7 +2055,7 @@ const deleteOptionKeys: (keyof DeleteTaskOptions)[] = [
   "delete_llm_records",
 ];
 
-// DeleteOptionFields renders the「同时清理关联数据」checkbox block shared by the
+// DeleteOptionFields renders the '연관 데이터 함께 정리' checkbox block shared by the
 // single-task and bulk delete dialogs. idPrefix keeps the label/input ids unique when
 // several dialogs live in the same table.
 function DeleteOptionFields({
@@ -2393,8 +2393,8 @@ function BulkDeleteTasksDialog({
   );
 }
 
-// CreateTaskSheet is the 新建任务 drawer. Its form state lives HERE, not in TasksPage: with
-// 描述/目标 held by the page component every keystroke re-rendered the whole task table
+// CreateTaskSheet is the 새 작업 drawer. Its form state lives HERE, not in TasksPage: with
+// 설명/목표 held by the page component every keystroke re-rendered the whole task table
 // behind the drawer (plus its sticky column and 20 AlertDialog trees), which showed up as
 // input lag. Now typing only re-renders the drawer.
 function SourceTaskPicker({
@@ -2465,9 +2465,9 @@ function SourceTaskPicker({
   );
 }
 
-// CategoryPicker 是新建任务里的单选分类选择器：可搜索已有分类；输入库里没有的名称后
-// 回车（或点下拉里的「创建」）即时新建分类并选中，选中项以可移除的 tag 展示。分类是
-// 全局资源，这里即时创建与「分类管理」里手动新建等价。只允许一个分类。
+// CategoryPicker 는 새 작업의 단일 선택 분류 선택기다: 기존 분류를 검색할 수 있고, DB 에 없는 이름을 입력한 뒤
+// Enter(또는 드롭다운의 '생성' 클릭)를 누르면 즉시 분류를 만들어 선택하며, 선택 항목은 제거 가능한 tag 로 표시한다. 분류는
+// 전역 리소스라 여기서 즉시 만드는 것은 '분류 관리'에서 직접 만드는 것과 같다. 분류는 하나만 고를 수 있다.
 function CategoryPicker({
   categories,
   value,
@@ -2484,8 +2484,8 @@ function CategoryPicker({
   const t = useTranslations("tasksPage");
   const [inputValue, setInputValue] = React.useState("");
   const [creating, setCreating] = React.useState(false);
-  // 新建的分类要等父层重新拉取才回流到 categories，先本地留一份，避免选中的 chip 和
-  // 下拉在这段窗口里显示成「未知分类」。
+  // 새로 만든 분류는 상위에서 다시 가져와야 categories 로 돌아오므로, 먼저 로컬에 한 벌 두어 선택한 chip 과
+  // 드롭다운이 그 사이에 '알 수 없는 분류'로 보이지 않게 한다.
   const [localExtra, setLocalExtra] = React.useState<TaskCategory[]>([]);
 
   const allCategories = React.useMemo(() => {
@@ -2501,14 +2501,14 @@ function CategoryPicker({
 
   const trimmed = inputValue.trim();
   const lower = trimmed.toLowerCase();
-  // 与 base-ui 默认子串过滤保持一致，用来判断「有没有相关分类」。
+  // base-ui 기본 부분 문자열 필터와 맞춰 '관련 분류가 있는지'를 판단하는 데 쓴다.
   const matchCount = trimmed
     ? allCategories.filter((c) => c.name.toLowerCase().includes(lower)).length
     : allCategories.length;
 
   const createAndSelect = async () => {
     if (!trimmed || creating) return;
-    // 精确同名已存在则直接选中，不重复创建。
+    // 이름이 정확히 같은 분류가 이미 있으면 바로 선택하고 다시 만들지 않는다.
     const existing = allCategories.find((c) => c.name.toLowerCase() === lower);
     if (existing) {
       onValueChange(existing.id);
@@ -2537,7 +2537,7 @@ function CategoryPicker({
       multiple
       value={selectedIDs}
       onValueChange={(next: string[]) => {
-        // 单选：取最新选中的一个；移除 chip（清空）则回到未分类。
+        // 단일 선택: 가장 최근에 선택한 하나를 쓴다. chip 을 제거하면(비우면) 미분류로 돌아간다.
         const last = next[next.length - 1];
         onValueChange(last ? Number(last) : undefined);
         setInputValue("");
@@ -2555,7 +2555,7 @@ function CategoryPicker({
           id="task-category"
           placeholder={selectedIDs.length ? "" : t("categoryPicker.placeholder")}
           onKeyDown={(e) => {
-            // 完全无匹配时回车 = 创建；有匹配项时保留 base-ui 的「回车选中高亮项」。
+            // 일치 항목이 전혀 없을 때 Enter = 생성. 일치 항목이 있으면 base-ui 의 'Enter 로 강조 항목 선택'을 유지한다.
             if (e.key === "Enter" && matchCount === 0 && trimmed) {
               e.preventDefault();
               void createAndSelect();
@@ -3158,12 +3158,12 @@ function CreateTaskSheet({
   const [companyIDs, setCompanyIDs] = React.useState<number[]>([]);
   const [llmProfileIDs, setLLMProfileIDs] = React.useState<string[]>([]);
   const [creating, setCreating] = React.useState(false);
-  const [timeoutMin, setTimeoutMin] = React.useState(""); // 任务级超时(分钟);空/0 = 不限时
-  const [heartbeatMin, setHeartbeatMin] = React.useState("10"); // planner 心跳(分钟);默认10,下限10(与后端一致)
-  const [seedFirstIntent, setSeedFirstIntent] = React.useState(false); // 创建时下发种子意图,worker 免等首轮 planner 直接开跑;默认关闭,走标准先规划再执行
-  const [coverageEnabled, setCoverageEnabled] = React.useState(true); // 资产覆盖度功能;默认开。关闭=不计算/展示覆盖度、不累积范围、隐藏范围类工具(company 关联不受影响)
-  const [interceptRules, setInterceptRules] = React.useState<AssetInterceptRuleInput[]>([]); // 任务级资产拦截规则(仅本任务生效,不进全局表)
-  // 方式1 文件上传:建任务前把文件暂存到 drafts/<draftId>/uploads/,拿回绝对路径追加进描述。
+  const [timeoutMin, setTimeoutMin] = React.useState(""); // 작업 수준 시간 제한(분). 비어 있음/0 = 제한 없음
+  const [heartbeatMin, setHeartbeatMin] = React.useState("10"); // planner 하트비트(분). 기본 10, 하한 10(백엔드와 같음)
+  const [seedFirstIntent, setSeedFirstIntent] = React.useState(false); // 생성할 때 시드 의도를 내려 worker 가 첫 planner 라운드를 기다리지 않고 바로 시작. 기본 꺼짐이며, 표준인 '먼저 계획 후 실행'을 따름
+  const [coverageEnabled, setCoverageEnabled] = React.useState(true); // 자산 커버리지 기능. 기본 켜짐. 끄면=커버리지를 계산/표시하지 않고, 범위를 누적하지 않으며, 범위 관련 도구를 숨김(company 연결은 영향 없음)
+  const [interceptRules, setInterceptRules] = React.useState<AssetInterceptRuleInput[]>([]); // 작업 수준 자산 차단 규칙(이 작업에만 적용, 전역 테이블에는 들어가지 않음)
+  // 방식 1 파일 업로드: 작업을 만들기 전에 파일을 drafts/<draftId>/uploads/ 에 임시 저장하고, 받은 절대 경로를 설명에 덧붙인다.
   const [uploading, setUploading] = React.useState(false);
   const [uploadCount, setUploadCount] = React.useState(0);
   const draftIdRef = React.useRef<string>("");
@@ -3186,7 +3186,7 @@ function CreateTaskSheet({
   // absolute paths to the description; the task's agents open them by path via Read/Bash.
   async function pickFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    // crypto.randomUUID 仅在安全上下文可用(https/localhost);经 IP+http 访问时降级。
+    // crypto.randomUUID 는 보안 컨텍스트(https/localhost)에서만 쓸 수 있다. IP+http 로 접근하면 대체 방식을 쓴다.
     if (!draftIdRef.current) {
       draftIdRef.current =
         globalThis.crypto?.randomUUID?.() ?? `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -3216,7 +3216,7 @@ function CreateTaskSheet({
     setCreating(true);
     try {
       const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
-      const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // 下限 10min，与后端归一一致
+      const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // 하한 10min, 백엔드 정규화와 같음
       await api.createTask({
         name: name.trim(),
         categoryId: categoryID,
@@ -3265,8 +3265,8 @@ function CreateTaskSheet({
           <PlusIcon /> {t("create.newTask")}
         </Button>
       </SheetTrigger>
-      {/* 45vw 宽的右侧抽屉:整屏高度可滚动,长表单不再受弹窗高度限制。窄屏退化为全宽。
-            内容为 flex 列:头/脚固定,中间字段区 flex-1 独立滚动。 */}
+      {/* 45vw 너비의 오른쪽 서랍: 화면 전체 높이로 스크롤되어 긴 폼이 더 이상 팝업 높이에 묶이지 않는다. 좁은 화면에서는 전체 너비로 바뀐다.
+            내용은 flex 열: 머리/바닥은 고정, 가운데 필드 영역은 flex-1 로 따로 스크롤된다. */}
       <SheetContent
         ref={sheetContentRef}
         side="right"
@@ -3324,7 +3324,7 @@ function CreateTaskSheet({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              {/* 上传文件(可多选):暂存到 drafts/,把绝对路径追加进上方描述,worker 据此 Read/Bash 打开。 */}
+              {/* 파일 업로드(여러 개 선택 가능): drafts/ 에 임시 저장하고 절대 경로를 위 설명에 덧붙이면, worker 가 이를 보고 Read/Bash 로 연다. */}
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={fileInputRef}
@@ -3395,7 +3395,7 @@ function CreateTaskSheet({
               <FieldDescription>{t("create.llmHint")}</FieldDescription>
             </Field>
 
-            {/* 高级参数默认折叠:超时/心跳/首个意图,展开才占空间,常用路径保持清爽。 */}
+            {/* 고급 매개변수는 기본으로 접혀 있다: 시간 제한/하트비트/첫 의도. 펼칠 때만 공간을 차지해 흔한 경로를 깔끔하게 유지한다. */}
             <Collapsible>
               <CollapsibleTrigger className="group flex w-full items-center gap-2 border-t pt-4 text-sm font-medium">
                 <ChevronRightIcon className="text-muted-foreground size-4 transition-transform group-data-[state=open]:rotate-90" />

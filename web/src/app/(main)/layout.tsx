@@ -37,9 +37,9 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
     if (auth.getToken()) {
       setAuthed(true);
     } else {
-      // 客户端守卫认为未登录时，必须同时清掉 cookie：否则 proxy.ts 仅凭
-      // “cookie 存在”就把我们从 /login 又重定向回主界面，与本守卫来回弹跳
-      // 形成无限重定向 → 白屏（cookie 与 localStorage 不一致时触发）。
+      // 클라이언트 가드가 로그인하지 않았다고 판단하면 cookie 도 함께 지워야 한다: 그러지 않으면 proxy.ts 가
+      // 'cookie 가 있다'는 것만 보고 /login 에서 메인 화면으로 다시 리디렉션해, 이 가드와 서로 튕기며
+      // 무한 리디렉션 → 빈 화면이 된다(cookie 와 localStorage 가 일치하지 않을 때 발생).
       auth.clearToken();
       window.location.href = "/login";
     }

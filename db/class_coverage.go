@@ -51,47 +51,47 @@ type testDimension struct {
 // Aliases are matched case-insensitively against the asset's fact/finding text.
 // ASCII aliases are matched on word boundaries so "rce" does not hit "source".
 var (
-	dimAuth = testDimension{key: "auth", label: "认证与会话", aliases: []string{
-		"认证", "登录", "会话", "session", "jwt", "token", "oauth", "sso",
-		"弱口令", "默认口令", "默认密码", "密码", "credential", "凭据",
-		"2fa", "mfa", "验证码", "captcha", "爆破", "brute", "锁定", "注册",
-		"找回密码", "reset password", "cookie", "cookies", "sessions", "tokens",
+	dimAuth = testDimension{key: "auth", label: "인증·세션", aliases: []string{
+		"인증", "로그인", "세션", "session", "jwt", "token", "oauth", "sso", "약한 비밀번호",
+		"기본 비밀번호", "비밀번호", "credential", "자격 증명", "2fa", "mfa", "인증 코드", "captcha",
+		"캡차", "무차별 대입", "brute", "계정 잠금", "회원가입", "비밀번호 재설정", "reset password",
+		"cookie", "cookies", "sessions", "tokens",
 	}}
-	dimAuthz = testDimension{key: "authz", label: "访问控制与越权", aliases: []string{
-		"越权", "idor", "bola", "bfla", "访问控制", "权限校验", "未授权访问",
-		"privilege", "提权", "横向", "rbac", "租户", "tenant",
+	dimAuthz = testDimension{key: "authz", label: "접근 제어·권한 상승", aliases: []string{
+		"권한 우회", "idor", "bola", "bfla", "접근 제어", "권한 검증", "무단 접근", "privilege",
+		"권한 상승", "횡적 이동", "rbac", "테넌트", "tenant",
 	}}
-	dimInjection = testDimension{key: "injection", label: "注入与代码执行", aliases: []string{
-		"注入", "sqli", "sql injection", "nosql", "命令注入", "command injection",
-		"代码执行", "rce", "ssti", "模板注入", "ldap", "xpath", "表达式注入",
-		"ognl", "spel", "crlf", "header injection", "log4j",
+	dimInjection = testDimension{key: "injection", label: "인젝션·코드 실행", aliases: []string{
+		"인젝션", "sqli", "sql injection", "nosql", "명령 주입", "command injection", "코드 실행",
+		"rce", "ssti", "템플릿 주입", "ldap", "xpath", "표현식 주입", "ognl", "spel", "crlf",
+		"header injection", "log4j",
 	}}
-	dimXSS = testDimension{key: "xss", label: "跨站脚本", aliases: []string{
-		"xss", "跨站脚本", "跨站", "<script",
+	dimXSS = testDimension{key: "xss", label: "크로스 사이트 스크립팅", aliases: []string{
+		"xss", "크로스 사이트 스크립팅", "크로스사이트", "<script",
 	}}
-	dimSSRF = testDimension{key: "ssrf", label: "服务端请求伪造", aliases: []string{
-		"ssrf", "服务端请求伪造", "请求伪造", "云元数据", "元数据", "169.254.169.254",
+	dimSSRF = testDimension{key: "ssrf", label: "서버 측 요청 위조", aliases: []string{
+		"ssrf", "서버 측 요청 위조", "요청 위조", "클라우드 메타데이터", "메타데이터", "169.254.169.254",
 	}}
-	dimFile = testDimension{key: "file", label: "文件与反序列化", aliases: []string{
-		"上传", "upload", "下载", "download", "路径穿越", "目录穿越", "path traversal",
-		"lfi", "rfi", "文件包含", "xxe", "外部实体", "任意文件", "文件读取", "文件写入",
-		"反序列化", "deserialization", "unserialize",
+	dimFile = testDimension{key: "file", label: "파일·역직렬화", aliases: []string{
+		"업로드", "upload", "다운로드", "download", "경로 탐색", "디렉터리 탐색", "path traversal",
+		"lfi", "rfi", "파일 포함", "xxe", "외부 엔티티", "임의 파일", "파일 읽기", "파일 쓰기", "역직렬화",
+		"deserialization", "unserialize",
 	}}
-	dimLogic = testDimension{key: "logic", label: "业务逻辑与竞态", aliases: []string{
-		"业务逻辑", "逻辑漏洞", "竞态", "race", "条件竞争", "批量赋值", "mass assignment",
-		"支付", "订单", "优惠券", "重放", "replay", "限购", "并发",
+	dimLogic = testDimension{key: "logic", label: "비즈니스 로직·경쟁 조건", aliases: []string{
+		"비즈니스 로직", "로직 취약점", "경쟁 조건", "race", "레이스 컨디션", "대량 할당", "mass assignment",
+		"결제", "주문", "쿠폰", "재전송", "replay", "구매 제한", "동시성",
 	}}
-	dimExposure = testDimension{key: "exposure", label: "信息暴露与配置", aliases: []string{
-		"信息泄露", "敏感信息", "泄露", "disclosure", "备份", "backup", ".git", ".env",
-		"swagger", "actuator", "debug", "调试", "目录遍历", "目录扫描", "robots",
-		"源码", "配置错误", "cors", "跨域", "host header", "缓存", "cache",
-		"open redirect", "重定向", "默认页面", "错误页", "stack trace", "堆栈",
+	dimExposure = testDimension{key: "exposure", label: "정보 노출·설정 오류", aliases: []string{
+		"정보 노출", "민감 정보", "유출", "disclosure", "백업", "backup", ".git", ".env",
+		"swagger", "actuator", "debug", "디버그", "디렉터리 리스팅", "디렉터리 스캔", "robots",
+		"소스 코드", "설정 오류", "cors", "교차 출처", "host header", "캐시", "cache",
+		"open redirect", "리다이렉트", "기본 페이지", "오류 페이지", "stack trace", "스택 트레이스",
 	}}
-	dimService = testDimension{key: "service", label: "服务面与已知漏洞", aliases: []string{
-		"端口", "端口扫描", "nmap", "服务识别", "banner", "版本", "cve",
-		"弱口令", "默认口令", "未授权访问", "redis", "mongodb", "mysql", "ftp",
-		"smb", "rdp", "ssh", "docker", "kubernetes", "k8s", "nacos",
-		"rabbitmq", "elasticsearch", "jenkins", "tomcat",
+	dimService = testDimension{key: "service", label: "서비스·알려진 취약점", aliases: []string{
+		"포트 스캔", "열린 포트", "nmap", "서비스 식별", "banner", "배너", "cve", "약한 비밀번호",
+		"기본 비밀번호", "무단 접근", "redis", "mongodb", "mysql", "ftp", "smb", "rdp", "ssh",
+		"docker", "kubernetes", "k8s", "nacos", "rabbitmq", "elasticsearch", "jenkins",
+		"tomcat",
 	}}
 )
 
@@ -126,7 +126,7 @@ func dimensionsForAsset(assetType, rawURL, serviceType string) []testDimension {
 }
 
 // mentionsDimension reports whether text names the dimension. Word boundaries
-// apply only to ASCII aliases; Chinese aliases are plain substrings.
+// apply only to ASCII aliases; Korean aliases are plain substrings.
 func mentionsDimension(text, alias string) bool {
 	for offset := 0; ; {
 		i := strings.Index(text[offset:], alias)

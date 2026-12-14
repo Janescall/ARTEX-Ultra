@@ -27,7 +27,7 @@ import (
 
 // 사용자에게 노출되는 가로채기 판정·승인 메시지(한국어). judge 판정 결과·규칙 메시지는
 // 승인 기록(reason)·활동 스트림·409 응답으로 표시된다. 성능에 영향을 주는 에이전트 두뇌
-// (판정 프롬프트 본문)는 번역하지 않으며, [模型] 센티넬(decision_source 분류용 · UI 에서
+// (판정 프롬프트 본문)는 번역하지 않으며, [모델] 센티넬(decision_source 분류용 · UI 에서
 // 표시 전 제거 · db SQL LIKE·HasPrefix 소비처와 결합)도 원문 그대로 둔다.
 const (
 	msgReviewContextIncomplete = "검토 맥락이 완전하지 않아 사람의 확인이 필요합니다: "
@@ -499,9 +499,9 @@ func (i *Interceptor) Judge(ctx context.Context, tool string, arguments json.Raw
 	configJSON, _ := json.Marshal(cfg)
 	out.ConfigDigest = digestInput(configJSON)
 	if out.Message == "" {
-		out.Message = "[模型] " + judgeActionLabel(out.Action)
-	} else if !strings.HasPrefix(out.Message, "[模型]") {
-		out.Message = "[模型] " + out.Message
+		out.Message = "[모델] " + judgeActionLabel(out.Action)
+	} else if !strings.HasPrefix(out.Message, "[모델]") {
+		out.Message = "[모델] " + out.Message
 	}
 	if out.Action == "ask" {
 		out.TimeoutEnabled = true
@@ -539,7 +539,7 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 	if err != nil {
 		return Decision{
 			Action:  "ask",
-			Message: "拦截规则读取失败，按失败安全策略转人工确认：" + err.Error(),
+			Message: "차단 규칙을 읽지 못해 실패 안전 정책에 따라 사람 확인으로 전환합니다: " + err.Error(),
 		}, true
 	}
 	if len(rules) == 0 {

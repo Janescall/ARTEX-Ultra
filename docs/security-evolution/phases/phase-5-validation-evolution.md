@@ -1,65 +1,65 @@
-# Phase 5/6 — C05 检测验证 + C06 持续改进（实现记录）
+# Phase 5/6 — C05 탐지 검증 + C06 지속 개선(구현 기록)
 
-## 实现摘要
+## 구현 요약
 
-**C05**：授权测试计划（负责人、时间窗口、停止条件、资产范围）→ 审批 → 运行 → 导入观测结果
-→ 计算检出率 / 误报率 / 证据完整度 / 平均告警延迟。
-**C06**：验证结果自动转成安全发现（去重）→ 升级建议 → 审批 → **Ed25519 签名发布包** → 回滚。
+**C05**: 인가된 테스트 계획(책임자, 시간 창, 중지 조건, 자산 범위) → 승인 → 실행 → 관측 결과 가져오기
+→ 탐지율 / 오탐률 / 증거 완전성 / 평균 경보 지연 계산.
+**C06**: 검증 결과를 보안 발견 사항으로 자동 전환(중복 제거) → 개선 제안 → 승인 → **Ed25519 서명 배포 패키지** → 롤백.
 
-本轮**不向任何第三方发送流量**：C05 只管理计划与导入观测结果，测试事件由使用方在自有环境产生。
+이번 회차는 **어떤 제3자에게도 트래픽을 보내지 않는다**: C05 는 계획 관리와 관측 결과 가져오기만 하며, 테스트 이벤트는 사용자가 자체 환경에서 발생시킨다.
 
-## 数据模型
+## 데이터 모델
 
-| 表 | 用途 |
+| 테이블 | 용도 |
 |---|---|
-| `sec_validation_plans` | 计划：owner / window / stop_conditions / asset_scope / status |
-| `sec_validation_cases` | 用例：正例（应告警）与负例（不应告警） |
-| `sec_validation_runs` | 运行记录 |
-| `sec_validation_results` | 导入的观测结果（alert_ref / severity / latency / evidence） |
-| `sec_findings` | 安全发现，`dedupe_key` 唯一 |
-| `sec_upgrade_proposals` | 升级建议：问题 / 根因 / 变更 / 风险 / 测试计划 / 回滚方案 |
-| `sec_release_packages` | 发布包：version / hash / signature / public_key / status |
+| `sec_validation_plans` | 계획: owner / window / stop_conditions / asset_scope / status |
+| `sec_validation_cases` | 케이스: 양성 사례(경보가 나야 함)와 음성 사례(경보가 나면 안 됨) |
+| `sec_validation_runs` | 실행 기록 |
+| `sec_validation_results` | 가져온 관측 결과(alert_ref / severity / latency / evidence) |
+| `sec_findings` | 보안 발견 사항, `dedupe_key` 고유 |
+| `sec_upgrade_proposals` | 개선 제안: 문제 / 근본 원인 / 변경 / 위험 / 테스트 계획 / 롤백 방안 |
+| `sec_release_packages` | 배포 패키지: version / hash / signature / public_key / status |
 
-## 关键约束（均有测试）
+## 핵심 제약(모두 테스트 있음)
 
-| 约束 | 证据 |
+| 제약 | 증거 |
 |---|---|
-| 未审批计划不能运行 | `TestValidationPlanLifecycleAndReport`：run 前返回 409 |
-| 不完整的计划不能审批（无 owner/window/stop/cases） | `TestValidationPlanApprovalRequiresCompleteDefinition` |
-| 未审批建议不能发布 | `TestSecurityEvolutionLifecycle`：draft → 409 |
-| 建议必须带测试计划与回滚方案 | `TestProposalRequiresTestAndRollbackPlans` |
-| 发布包可验签，篡改后验签失败 | 同一测试先 verify=valid，改 change_summary 后 valid=false |
-| 回滚幂等拒绝 | 第二次 rollback 返回 409 |
-| 指标分母公开 | `security/validation` 单测：检出率 2/3、误报率 1/2、证据 2/5、延迟仅统计已告警用例 |
+| 승인되지 않은 계획은 실행할 수 없음 | `TestValidationPlanLifecycleAndReport`: run 전에 409 반환 |
+| 불완전한 계획(owner/window/stop/cases 없음)은 승인할 수 없음 | `TestValidationPlanApprovalRequiresCompleteDefinition` |
+| 승인되지 않은 제안은 배포할 수 없음 | `TestSecurityEvolutionLifecycle`: draft → 409 |
+| 제안에는 테스트 계획과 롤백 방안이 반드시 있어야 함 | `TestProposalRequiresTestAndRollbackPlans` |
+| 배포 패키지는 서명 검증이 가능하며, 위변조 후에는 검증 실패 | 같은 테스트에서 먼저 verify=valid, change_summary 를 바꾼 뒤 valid=false |
+| 롤백은 멱등하게 거부 | 두 번째 rollback 은 409 반환 |
+| 지표 분모 공개 | `security/validation` 단위 테스트: 탐지율 2/3, 오탐률 1/2, 증거 2/5, 지연은 경보가 난 케이스만 집계 |
 
-## 指标定义（与任务书一致）
+## 지표 정의(작업 지시서와 일치)
 
-- 检出率 = 命中正例数 / 已执行正例数
-- 误报率 = 负例被误报数 / 已执行负例数
-- 漏报 = 未观测到告警的正例（列表返回 `missed_cases`）
-- 平均延迟 = 已告警用例的延迟均值（未知记为 -1，不参与平均）
-- 证据完整率 = 同时具备 alert_ref 与 evidence 的已告警用例 / 全部用例
+- 탐지율 = 적중한 양성 사례 수 / 실행된 양성 사례 수
+- 오탐률 = 오탐된 음성 사례 수 / 실행된 음성 사례 수
+- 미탐 = 경보가 관측되지 않은 양성 사례(목록은 `missed_cases` 로 반환)
+- 평균 지연 = 경보가 난 케이스의 지연 평균(알 수 없으면 -1 로 기록하고 평균에서 제외)
+- 증거 완전율 = alert_ref 와 evidence 를 모두 갖춘 경보 케이스 / 전체 케이스
 
-## 端到端验证（真实实例）
+## 종단 간 검증(실제 인스턴스)
 
-一次演示运行：4 个用例（3 正 1 负），导入 3 条告警（其中 1 条落在负例上）→
-检出率 66.7%、误报率 100%、证据完整率 75%；自动生成 2 条发现；
-对「Detection gap: credential dump」创建建议 → 审批 → 发布 v1 → 验签通过。
+데모 실행 1회: 케이스 4개(양성 3, 음성 1), 경보 3건 가져오기(그중 1건은 음성 사례에 해당) →
+탐지율 66.7%, 오탐률 100%, 증거 완전율 75%. 발견 사항 2건 자동 생성.
+「Detection gap: credential dump」에 대해 제안 생성 → 승인 → v1 배포 → 서명 검증 통과.
 
-## 已知限制
+## 알려진 제한
 
-1. **连接器到通用格式为止**：`security/validation/connectors.go` 支持 CSV / JSONL / Syslog
-   （RFC5424、RFC3164）导入，无法解析的行按行号返回原因。厂商专有 API 适配器仍属 Phase 6。
-2. **范围校验未强制**：按委托方要求，本轮不实现主机级授权范围拦截；计划中的 `asset_scope` 仅记录。
-3. 发布包已包含**启用规则正文快照**、**策略包**（工具调用策略 + 目标允许/阻止规则）与签名，
-   `artex-release` 可离线验签后落盘；签名密钥支持公告后继密钥与轮换（见 Phase 6 文档）。
-4. 建议审批支持双人复核：存在第二个具备审批权限的账号时，提案与验证计划都需要两名不同
-   审批人，且作者不能审批自己的变更；只有内置 ARTEX 管理员的单账号安装保持单人审批。
-   工具/资产规则的例外有效期已支持（见 Phase 2），但审批动作本身没有有效期。
-5. 由验证发现驱动的发布，门禁要求该计划在源运行之后有 completed 重跑，且同一用例通过；
-   已完成计划可再次启动运行以产生这条证据。
+1. **커넥터는 범용 형식까지만**: `security/validation/connectors.go` 는 CSV / JSONL / Syslog
+   (RFC5424, RFC3164) 가져오기를 지원하며, 파싱할 수 없는 행은 행 번호와 함께 사유를 반환한다. 벤더 전용 API 어댑터는 여전히 Phase 6 범위다.
+2. **범위 검증은 강제하지 않음**: 의뢰자 요구에 따라 이번 회차에는 호스트 수준 인가 범위 차단을 구현하지 않는다. 계획의 `asset_scope` 는 기록만 한다.
+3. 배포 패키지에는 이미 **활성 규칙 본문 스냅숏**, **정책 패키지**(도구 호출 정책 + 대상 허용/차단 규칙)와 서명이 들어 있으며,
+   `artex-release` 가 오프라인으로 서명을 검증한 뒤 디스크에 쓸 수 있다. 서명 키는 후속 키 공고와 교체를 지원한다(Phase 6 문서 참고).
+4. 제안 승인은 2인 검토를 지원한다: 승인 권한을 가진 두 번째 계정이 있으면 제안과 검증 계획 모두 서로 다른
+   승인자 두 명이 필요하며, 작성자는 자기 변경을 승인할 수 없다. 내장 ARTEX 관리자 단일 계정 설치만 1인 승인을 유지한다.
+   도구/자산 규칙의 예외 유효 기간은 지원하지만(Phase 2 참고), 승인 행위 자체에는 유효 기간이 없다.
+5. 검증 발견 사항이 촉발한 배포는, 해당 계획에 원본 실행 이후의 completed 재실행이 있고 같은 케이스가 통과해야 게이트를 넘는다.
+   완료된 계획은 이 증거를 만들기 위해 다시 실행을 시작할 수 있다.
 
-## 回滚说明
+## 롤백 안내
 
-删除 S 章三张表与 R 章四张表即可下线本轮能力；签名私钥仅存于进程内存，
-重启后新包使用新密钥，历史包仍可用其 `public_key` 独立验签。
+S 장의 테이블 3개와 R 장의 테이블 4개를 삭제하면 이번 회차 기능이 내려간다. 서명 개인 키는 프로세스 메모리에만 있으므로,
+재시작 후 새 패키지는 새 키를 쓰며, 과거 패키지는 그 `public_key` 로 여전히 독립적으로 서명을 검증할 수 있다.

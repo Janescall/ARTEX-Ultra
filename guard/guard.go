@@ -3,7 +3,7 @@
 // Every tool call passes through the PreToolUse hook before executing.
 // (The RoE authorization-scope mechanism was removed; a replacement may be added
 // later.) Destructive/exfil gating is no longer hard-coded here — it lives in the
-// DB intercept rules (seeded as ordinary [内置] rules, so users can disable or
+// DB intercept rules (seeded as ordinary [내장] rules, so users can disable or
 // delete them), evaluated via applyIntercept.
 package guard
 
@@ -139,7 +139,7 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 			"reason": "emergency stop is active",
 		})
 		return g.block(ev.ToolName,
-			systemBlockMessage("紧急停止已启用：所有工具调用被冻结，需管理员解除后才能继续。"), "")
+			systemBlockMessage("비상 정지가 켜져 있습니다: 모든 도구 호출이 동결되었으며, 관리자가 해제해야 계속할 수 있습니다."), "")
 	}
 	// Extract the shell-command surface for the audit log: Bash + the interactive-shell
 	// tools (shell_open's command, shell_send's text). Destructive/exfil gating is no
@@ -169,7 +169,7 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	// silent hole in "no unlisted host".
 	if ev.ToolName == "web_search" && g.egressEnforce.Load() && !g.egressAllowsAll.Load() {
 		res := g.block(ev.ToolName,
-			systemBlockMessage("出站白名单强制生效时，联网搜索会绕过记录代理，已拒绝；请把搜索端点加入白名单或改为 WebFetch。"), "")
+			systemBlockMessage("아웃바운드 허용 목록이 강제 적용 중이라, 기록 프록시를 우회하는 웹 검색은 거부했습니다. 검색 엔드포인트를 허용 목록에 넣거나 WebFetch 를 사용하세요."), "")
 		g.emitEvent(ctx, audit.TypeToolBlocked, audit.SeverityMedium, ev.ToolName, map[string]any{
 			"reason": "web_search bypasses the egress allowlist",
 		})
@@ -183,7 +183,7 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 			"reason": "non-HTTP egress bypasses the allowlist",
 		})
 		return g.block(ev.ToolName,
-			systemBlockMessage("出站白名单强制生效时，nc/ssh/dig 等非 HTTP 工具会绕过记录代理，已拒绝。"), "")
+			systemBlockMessage("아웃바운드 허용 목록이 강제 적용 중이라, 기록 프록시를 우회하는 nc/ssh/dig 등 HTTP 가 아닌 도구는 거부했습니다."), "")
 	}
 	if res, decided := g.assessRisk(ctx, ev); decided {
 		if res.Decision == "block" {
@@ -260,20 +260,20 @@ func (g *Guard) assessRisk(ctx context.Context, ev hook.Event) (hook.Result, boo
 				g.onQuarantine(taskID, a.Reason)
 			}
 		}
-		return g.block(ev.ToolName, systemBlockMessage("风险评估判定为 "+a.Level.String()+"："+a.Reason), ""), true
+		return g.block(ev.ToolName, systemBlockMessage("위험 평가 결과 "+a.Level.String()+": "+a.Reason), ""), true
 	case "pause":
 		// A High verdict stops the call and hands it to a human through the same
 		// approval queue the intercept layer already uses.
 		if g.interceptor == nil {
-			return g.block(ev.ToolName, systemBlockMessage("高风险操作需要人工审批："+a.Reason), ""), true
+			return g.block(ev.ToolName, systemBlockMessage("고위험 작업은 사람의 승인이 필요합니다: "+a.Reason), ""), true
 		}
 		dec := intercept.Decision{
 			Action:  "ask",
-			Message: "风险评估判定为 high：" + a.Reason,
+			Message: "위험 평가 결과 high: " + a.Reason,
 		}
 		ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
 		if !g.interceptor.HandleAsk(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input) {
-			return g.block(ev.ToolName, systemBlockMessage("人工审批未通过（用户拒绝或审批超时）"), ""), true
+			return g.block(ev.ToolName, systemBlockMessage("사람 승인을 통과하지 못했습니다(사용자 거부 또는 승인 시간 초과)"), ""), true
 		}
 		return hook.Result{}, true
 	case "restrict":
@@ -282,7 +282,7 @@ func (g *Guard) assessRisk(ctx context.Context, ev hook.Event) (hook.Result, boo
 		// guessing "probably harmless" is exactly the mistake this gate exists to
 		// prevent.
 		if !isReadOnlyTool(ev.ToolName) {
-			return g.block(ev.ToolName, systemBlockMessage("风险评估判定为 medium，仅允许只读操作："+a.Reason), ""), true
+			return g.block(ev.ToolName, systemBlockMessage("위험 평가 결과 medium 이므로 읽기 전용 작업만 허용합니다: "+a.Reason), ""), true
 		}
 	}
 	return hook.Result{}, false
@@ -339,7 +339,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 	}
 	switch dec.Action {
 	case "deny":
-		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
+		// 관측: deny 적중은 승인을 기다리지 않고 바로 denied 를 하나 기록한다(이력/작업 차단 페이지에서 보임).
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
@@ -350,7 +350,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 		// F14 두뇌 보존 판단: 아래 두 차단 사유와 systemBlockMessage 프레이밍은 번역하지
 		// 않고 중국어 원문을 유지한다. 이 문자열은 g.block → hook.Result.Message 로 에이전트
 		// 에게 돌아가는 tool_result(펜테스트 에이전트가 차단을 표적 방어로 오인해 우회를
-		// 시도하지 않도록 유도하는 의도적 조종 문구, BRIEF 段[A] 성능 보존 대상)이다. 더구나
+		// 시도하지 않도록 유도하는 의도적 조종 문구, BRIEF 섹션 [A] 성능 보존 대상)이다. 더구나
 		// ask 차단 경로는 deny 경로와 달리 Interceptor.Log 를 타지 않아, g.block → g.record 가
 		// 같은 프레이밍 전문을 감사 로그(GET /api/audit → entries[].reason)에도 그대로 싣는다.
 		// 즉 하나의 문자열이 에이전트 입력과 표시를 겸한다(F16 동형). 표시만 한국어로 떼어내려면
@@ -360,11 +360,11 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 		// immediately without creating a pending record — avoids orphaned DB entries
 		// and makes execOne complete fast, reducing the race against drainSynthetic.
 		if ctx.Err() != nil {
-			return g.block(ev.ToolName, systemBlockMessage("工作已取消，平台安全管控阻止执行"), "")
+			return g.block(ev.ToolName, systemBlockMessage("작업이 취소되어 플랫폼 보안 통제가 실행을 막았습니다"), "")
 		}
 		convID := intercept.ConvIDFromContext(ctx)
 		if !g.interceptor.HandleAsk(ctx, convID, dec, ev.ToolName, ev.Input) {
-			return g.block(ev.ToolName, systemBlockMessage("人工审批未通过（用户拒绝或审批超时）"), "")
+			return g.block(ev.ToolName, systemBlockMessage("사람 승인을 통과하지 못했습니다(사용자 거부 또는 승인 시간 초과)"), "")
 		}
 		return hook.Result{}
 	}
@@ -374,7 +374,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 // systemBlockMessage frames an intercept block as an ARTEX platform-governance
 // decision so the agent does not mistake it for a target-side defense.
 //
-// The bare reasons ("禁止执行此工具" / "用户拒绝") read exactly like a WAF/403 on
+// The bare reasons ("이 도구 실행 금지" / "사용자 거부") read exactly like a WAF/403 on
 // the target, so a pentest agent's instinct is to bypass them — rewrite the
 // command, swap the payload, re-encode, retry. That is both futile (the platform
 // blocks the class of action, not one string) and wrong (it's a policy decision,
@@ -384,8 +384,8 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 // Audit/history rows keep the raw reason (see Interceptor.Log); only the
 // model-facing tool_result carries this framing.
 func systemBlockMessage(reason string) string {
-	return "【ARTEX 平台管控·非目标防御】此调用被平台拦截。" +
-		"原因：" + reason + "。此操作被禁止。"
+	return "【ARTEX 플랫폼 통제·비대상 방어】이 호출은 플랫폼에서 차단되었습니다. " +
+		"원인: " + reason + ". 이 작업은 금지되어 있습니다."
 }
 
 var reBlocked = regexp.MustCompile(`(?i)\b(403|forbidden|waf|blocked|rate.?limit|429|captcha|denied)\b`)

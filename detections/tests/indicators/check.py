@@ -80,7 +80,7 @@ INDICATORS = [
     },
     {
         "label": "platform-guard audit framing marker",
-        "value": "【ARTEX 平台管控·非目标防御】",
+        "value": "【ARTEX 플랫폼 통제·비대상 방어】",
         "sources": ["guard/guard.go"],
         "rules": ["detections/sigma/artex_guard_audit_framing.yml"],
     },

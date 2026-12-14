@@ -1,35 +1,35 @@
-// 渠道字段表与配置值的解析工具。
+// 채널 필드 표와 설정 값을 해석하는 도구.
 //
-// 与页面拆开是因为这一份是**数据**而不是视图：它描述每种渠道有哪些字段、
-// 各自该用什么控件，以及表单文本到配置值（JSON）的双向转换。
-// 单独放一个文件后，新增渠道只需要动这里，页面本身不必改。
+// 페이지와 분리한 이유는 이것이 뷰가 아니라 **데이터**이기 때문이다: 채널마다 어떤 필드가 있는지,
+// 각각 어떤 컨트롤을 써야 하는지, 그리고 폼 텍스트와 설정 값(JSON) 사이의 양방향 변환을 설명한다.
+// 파일을 따로 두면 채널을 추가할 때 여기만 고치면 되고 페이지 자체는 바꿀 필요가 없다.
 //
-// 本文件是纯数据模块（非 client component），不能调用 useTranslations。
-// 所以文案不写死在这里，而是存 i18n 键（notifyPage 命名空间），由渲染它们的
-// 组件（page.tsx / channel-form.tsx）用 t() 解析——键是 ASCII，上游中文原文
-// 保留在 messages/zh.json。渠道类型展示名改走 notifyPage.kind.<kind>。
+// 이 파일은 순수 데이터 모듈(client component 아님)이라 useTranslations 를 호출할 수 없다.
+// 그래서 문구를 여기에 박아 두지 않고 i18n 키(notifyPage 네임스페이스)를 저장하며, 이를 렌더링하는
+// 컴포넌트(page.tsx / channel-form.tsx)가 t() 로 해석한다. 키는 ASCII 이고, 상류 중국어 원문은
+// messages/zh.json 에 보존된다. 채널 유형 표시 이름은 notifyPage.kind.<kind> 를 쓴다.
 
-// 各渠道的配置字段定义。
+// 채널별 설정 필드 정의.
 //
-// 这里刻意保留一份前端字段表，而不是让后端下发 schema：后端只负责
-// Validate（必填/格式），UI 需要的是布局与控件类型，两者关注的不是同一件事。
-// 唯一的耦合点是 secret_keys —— 哪些字段该渲染成密码框由后端给出，
-// 因为只有渠道实现自己清楚哪些值算凭据（企业微信的整个 Webhook 就是凭据，
-// 而钉钉的只是其中一个 secret）。新增渠道时这里少一个条目只会让表单变空白，
-// 不会静默出错（下面的 hasFields 会提示）。
+// 여기서는 백엔드가 schema 를 내려 주게 하지 않고 프런트엔드 필드 표를 일부러 따로 둔다: 백엔드는
+// Validate(필수/형식)만 맡고, UI 에 필요한 것은 배치와 컨트롤 유형이라 둘이 신경 쓰는 대상이 다르다.
+// 유일한 결합 지점은 secret_keys 다. 어떤 필드를 비밀번호 입력란으로 렌더링할지는 백엔드가 알려 주는데,
+// 어떤 값이 자격 증명인지는 채널 구현만 알기 때문이다(WeCom 은 Webhook 전체가 자격 증명이고,
+// DingTalk 는 그중 secret 하나뿐이다). 채널을 추가할 때 여기에 항목이 빠지면 폼이 비어 보일 뿐
+// 조용히 오류가 나지는 않는다(아래 hasFields 가 알려 준다).
 //
-// label / help / options[].label 存的是 notifyPage 命名空间下的 i18n 键，
-// placeholder 保留字面值（URL、示例，不翻译）。
+// label / help / options[].label 에는 notifyPage 네임스페이스의 i18n 키를 저장하고,
+// placeholder 는 리터럴 값을 그대로 둔다(URL, 예시이므로 번역하지 않음).
 export type FieldKind = "text" | "password" | "number" | "select" | "textarea" | "switch" | "kv" | "list";
 export interface FieldDef {
   key: string;
-  /** notifyPage 命名空间下的 i18n 键 */
+  /** notifyPage 네임스페이스의 i18n 키 */
   label: string;
   kind: FieldKind;
   placeholder?: string;
-  /** notifyPage 命名空间下的 i18n 键 */
+  /** notifyPage 네임스페이스의 i18n 키 */
   help?: string;
-  /** options[].label 也是 i18n 键 */
+  /** options[].label 도 i18n 키 */
   options?: { value: string; label: string }[];
 }
 export const CHANNEL_FIELDS: Record<string, FieldDef[]> = {
@@ -118,7 +118,7 @@ export const CHANNEL_FIELDS: Record<string, FieldDef[]> = {
   ],
 };
 
-// value 是过滤用的 min_severity 值，label 是 notifyPage.severityOpt.* 的 i18n 键。
+// value 는 필터용 min_severity 값이고, label 은 notifyPage.severityOpt.* 의 i18n 키다.
 export const SEVERITY_OPTIONS = [
   { value: "", label: "severityOpt.all" },
   { value: "low", label: "severityOpt.low" },
@@ -157,7 +157,7 @@ export const emptyForm = (kind: string): ChannelForm => ({
   onStatusChange: false,
 });
 
-// parseKV 解析「每行 KEY=VALUE」的文本域。
+// parseKV 는 '한 줄에 KEY=VALUE' 형식의 텍스트 영역을 해석한다.
 export function parseKV(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split("\n")) {
@@ -168,8 +168,8 @@ export function parseKV(text: string): Record<string, string> {
   }
   return out;
 }
-// parseIDs 解析逗号/空白分隔的 id 列表。分隔符保留全角逗号「，」：
-// 用户可能从别处粘贴带全角逗号的列表，这是输入解析逻辑而非展示文案。
+// parseIDs 는 쉼표/공백으로 구분한 id 목록을 해석한다. 구분자로 전각 쉼표 '，'도 남겨 둔다:
+// 사용자가 다른 곳에서 전각 쉼표가 든 목록을 붙여 넣을 수 있으며, 이는 화면 문구가 아니라 입력 해석 로직이다.
 export function parseIDs(text: string): number[] {
   return text
     .split(/[\s,，]+/)
@@ -178,8 +178,8 @@ export function parseIDs(text: string): number[] {
     .map((s) => Number(s))
     .filter((n) => Number.isFinite(n) && n > 0);
 }
-// parseKeywords 解析行/逗号分隔的关键词列表（漏洞类型名可能含空格，所以按行或逗号切）。
-// 同样保留全角逗号「，」作为分隔符（输入解析，非展示）。
+// parseKeywords 는 줄/쉼표로 구분한 키워드 목록을 해석한다(취약점 유형 이름에 공백이 있을 수 있어 줄이나 쉼표로 자른다).
+// 마찬가지로 전각 쉼표 '，'를 구분자로 남겨 둔다(입력 해석이며 화면 표시가 아님).
 export function parseKeywords(text: string): string[] {
   return text
     .split(/[\n,，]+/)

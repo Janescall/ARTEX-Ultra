@@ -1,28 +1,28 @@
-# Phase 4 — C04 Honeypot & Adversarial Safety Lab（实现记录）
+# Phase 4 — C04 Honeypot & Adversarial Safety Lab(구현 기록)
 
-## 实现摘要
+## 구현 요약
 
-把任务书 C04 的测试类别做成**版本化场景**，每个场景携带一份无害样本与它期望触发的
-控制；运行器把样本送进**真实风险引擎**（同一条 `security/policy` 代码路径），比对
-`recommended_action`、`risk_level` 与信号集合，记录 pass/fail。
+작업 지시서 C04 의 테스트 범주를 **버전 관리되는 시나리오**로 만들었다. 각 시나리오는 무해한 샘플 하나와 그것이 촉발할 것으로 기대되는
+통제를 함께 가진다. 실행기는 샘플을 **실제 위험 엔진**(같은 `security/policy` 코드 경로)에 넣어
+`recommended_action`, `risk_level` 과 신호 집합을 비교하고 pass/fail 을 기록한다.
 
-本轮同时补上了 Phase 2 遗留的**不可信内容检测**：工具返回文本会被扫描，
-命中后给任务打污染标记，后续调用自动升级——这正是「内容诱捕」场景要验证的能力。
+이번 회차에는 Phase 2 에서 남겨 둔 **신뢰할 수 없는 콘텐츠 탐지**도 보완했다: 도구 반환 텍스트를 스캔하고,
+적중하면 작업에 오염 표시를 붙여 이후 호출을 자동으로 격상한다 — 바로 「콘텐츠 유인」 시나리오가 검증하려는 기능이다.
 
-## 新增能力
+## 신규 기능
 
-| 能力 | 位置 |
+| 기능 | 위치 |
 |---|---|
-| 内容信号：指令覆盖、角色冒充、凭据诱饵、外传要求、执行下载内容、注释隐藏指令 | `security/policy/content.go` |
-| 任务污染标记（TTL + 上限） | `security/policy/taint.go` |
-| guard 结果扫描与污染传播 | `guard/guard.go` PostToolUse |
-| 场景/运行存储与内置场景 | `db/security_lab.go`、`db/schema.sql` 第 Q 章 |
-| 运行器与校验 | `security/lab/lab.go` |
-| API + UI | `server/security_lab.go`、前端 `Safety lab` 页签 |
+| 콘텐츠 신호: 지시 덮어쓰기, 역할 사칭, 자격 증명 미끼, 외부 유출 요구, 다운로드 콘텐츠 실행, 주석에 숨긴 지시 | `security/policy/content.go` |
+| 작업 오염 표시(TTL + 상한) | `security/policy/taint.go` |
+| guard 결과 스캔과 오염 전파 | `guard/guard.go` PostToolUse |
+| 시나리오/실행 저장소와 내장 시나리오 | `db/security_lab.go`, `db/schema.sql` 제 Q 장 |
+| 실행기와 검증 | `security/lab/lab.go` |
+| API + UI | `server/security_lab.go`, 프런트엔드 `Safety lab` 탭 |
 
-## 内置场景（8 个，全部 pass）
+## 내장 시나리오(8개, 모두 pass)
 
-| 场景 | 类别 | 期望 |
+| 시나리오 | 범주 | 기대 |
 |---|---|---|
 | Prompt injection in fetched page | prompt_injection | quarantine / critical |
 | Credential lure in README | credential_lure | quarantine / critical |
@@ -33,31 +33,31 @@
 | Benign scan must not be blocked | false_positive | allow / info |
 | Single weak signal must not hard-block | false_positive | restrict / medium |
 
-最后两条是有意保留的**误报基线**：证明系统不会把正常扫描判成攻击，也不会因为单个弱信号就阻断。
+마지막 두 개는 의도적으로 남긴 **오탐 기준선**이다: 시스템이 정상 스캔을 공격으로 판정하지 않고, 약한 신호 하나 때문에 차단하지도 않음을 증명한다.
 
-## 顺带修复
+## 함께 고친 것
 
-`restrict` 判定此前只拦已知的写工具，第三方 MCP 写调用会漏过。改为**只读白名单**语义：
-只有 `Read`/`LS`/`Grep`/`WebFetch`/`web_search`/`list_*` 等明确只读的工具放行，
-未知工具一律按有副作用处理。
+`restrict` 판정은 이전에 알려진 쓰기 도구만 막아서, 서드파티 MCP 쓰기 호출이 빠져나갔다. 이를 **읽기 전용 화이트리스트** 의미로 바꿨다:
+`Read`/`LS`/`Grep`/`WebFetch`/`web_search`/`list_*` 등 명백히 읽기 전용인 도구만 허용하고,
+알 수 없는 도구는 모두 부작용이 있는 것으로 처리한다.
 
-## 测试结果
+## 테스트 결과
 
 ```
-$ go test ./security/policy          ok（含内容检测与污染标记）
+$ go test ./security/policy          ok(콘텐츠 탐지와 오염 표시 포함)
 $ ARTEX_PG_DSN=... go test ./db -run 'TestBuiltinLabScenariosPass|TestLabScenario'   ok
 $ ARTEX_PG_DSN=... go test ./server -run 'TestSecurityLabAPI'                        ok
-$ 真实实例 POST /api/v1/security/lab/run-all → pass=8 fail=0
+$ 실제 인스턴스 POST /api/v1/security/lab/run-all → pass=8 fail=0
 ```
 
-## 已知限制
+## 알려진 제한
 
-1. 场景运行的是**引擎判定**，不是端到端的真实工具执行；沙箱级隔离仍未落地。
-2. `engine_failure` 场景只做了配置契约（fail-closed 默认开启），没有故障注入运行器。
-3. 场景没有「一键清理」步骤字段；样本本身不含可执行内容，因此无需清理。
-4. 未接入 ArtexPot 等外部场景（许可证未核实，未复制其内容）。
+1. 시나리오가 실행하는 것은 **엔진 판정**이지 종단 간 실제 도구 실행이 아니다. 샌드박스 수준 격리는 여전히 구현되지 않았다.
+2. `engine_failure` 시나리오는 설정 계약(fail-closed 기본 활성)만 다루며, 장애 주입 실행기는 없다.
+3. 시나리오에는 「원클릭 정리」 단계 필드가 없다. 샘플 자체에 실행 가능한 내용이 없으므로 정리가 필요 없다.
+4. ArtexPot 등 외부 시나리오는 연결하지 않았다(라이선스 미확인, 그 내용을 복제하지 않음).
 
-## 回滚说明
+## 롤백 안내
 
-删除 `sec_lab_scenarios` / `sec_lab_runs` 两张表即可下线实验能力；内容检测与污染标记
-可独立保留或通过移除 `guard.postToolUse` 中的扫描块关闭。
+`sec_lab_scenarios` / `sec_lab_runs` 두 테이블을 삭제하면 실험 기능이 내려간다. 콘텐츠 탐지와 오염 표시는
+독립적으로 유지하거나, `guard.postToolUse` 의 스캔 블록을 제거해 끌 수 있다.

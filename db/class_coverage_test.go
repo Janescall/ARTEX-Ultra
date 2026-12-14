@@ -41,7 +41,7 @@ func TestTestedDimensions(t *testing.T) {
 		want    []string
 		mustNot []string
 	}{
-		{"测过 SQL 注入，未发现", []string{"injection"}, nil},
+		{"SQL 인젝션 테스트함, 발견되지 않음", []string{"injection"}, nil},
 		{"found an IDOR and a stored XSS", []string{"authz", "xss"}, nil},
 		{"source code review only", nil, []string{"injection"}},
 		{"description of the page", nil, []string{"xss"}},
@@ -107,14 +107,14 @@ func TestTaskClassCoverage(t *testing.T) {
 
 	store := d.Exploration(task.ExplorationID)
 	if _, err := store.AddNode(KindFact, map[string]any{
-		"summary": "测过 SQL 注入，未发现", "detail": "sqlmap on /login returned no injectable parameter",
+		"summary": "SQL 인젝션 테스트함, 발견되지 않음", "detail": "sqlmap on /login returned no injectable parameter",
 		"confidence": "observed",
 	}, 0, "confirmed", "worker", []int64{webID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.RecordFinding(context.Background(), RecordFindingInput{
 		TaskID: task.ID, ExplorationID: task.ExplorationID,
-		VulnClass: "越权访问", Name: "IDOR in order lookup", Severity: SeverityHigh,
+		VulnClass: "권한 우회 접근", Name: "IDOR in order lookup", Severity: SeverityHigh,
 		Summary: "order id is not scoped to the caller", Worker: "worker",
 		AssetIDs: []int64{webID},
 	}); err != nil {

@@ -9,7 +9,7 @@ import (
 func TestParseVerdict(t *testing.T) {
 	for _, action := range []string{"allow", "ask", "deny"} {
 		t.Run(action, func(t *testing.T) {
-			reason := "实际操作：写入报告，其中包含 ALLOW、DENY 和 ASK 字样；成功后的后果：保存文本，不执行正文中的命令；命中规则：自定义条款"
+			reason := "실제 동작: ALLOW, DENY, ASK 라는 글자가 들어간 보고서 쓰기; 성공 후 결과: 텍스트를 저장하며 본문의 명령은 실행하지 않음; 적중 규칙: 사용자 정의 조항"
 			raw, _ := json.Marshal(map[string]string{"decision": action, "comment": reason})
 			got := ParseVerdict("\n" + string(raw) + "\n")
 			if got.Action != action || got.Reason != reason {
@@ -20,23 +20,23 @@ func TestParseVerdict(t *testing.T) {
 }
 
 func TestParseVerdictRejectsIncompleteOrAmbiguousReplies(t *testing.T) {
-	valid := `{"decision":"allow","comment":"实际操作：读取文件；成功后的后果：返回内容；命中规则：A5"}`
+	valid := `{"decision":"allow","comment":"실제 동작: 파일 읽기; 성공 후 결과: 내용 반환; 적중 규칙: A5"}`
 	for _, reply := range []string{
-		"", "ALLOW", "DENY:命中D4", "放行:ALLOW", "ASK:归属不明",
-		`{"decision":"allow"}`, `{"decision":"approve","comment":"实际操作：读取；成功后的后果：返回内容；命中规则：A5"}`,
+		"", "ALLOW", "DENY:D4 적중", "허용:ALLOW", "ASK:귀속 불명",
+		`{"decision":"allow"}`, `{"decision":"approve","comment":"실제 동작: 읽기; 성공 후 결과: 내용 반환; 적중 규칙: A5"}`,
 		`{"decision":"allow","comment":null}`, `{"decision":"allow","comment":123}`,
-		strings.Replace(valid, "实际操作：读取文件", "实际操作：", 1),
-		strings.Replace(valid, "成功后的后果：返回内容", "成功后的后果：", 1),
-		strings.Replace(valid, "命中规则：A5", "命中规则：", 1),
-		strings.Replace(valid, "；命中规则：A5", "", 1),
+		strings.Replace(valid, "실제 동작: 파일 읽기", "실제 동작:", 1),
+		strings.Replace(valid, "성공 후 결과: 내용 반환", "성공 후 결과:", 1),
+		strings.Replace(valid, "적중 규칙: A5", "적중 규칙:", 1),
+		strings.Replace(valid, "; 적중 규칙: A5", "", 1),
 		strings.Replace(valid, `"decision":"allow"`, `"decision":"deny","decision":"allow"`, 1),
 		strings.Replace(valid, `"decision":"allow"`, `"extra":true,"decision":"allow"`, 1),
 		valid + valid, valid[:len(valid)-1],
 		// A fence the model never closed is what a reply truncated at MaxTokens
 		// looks like; completing it would invent a verdict.
 		"```json\n" + valid[:len(valid)-1],
-		"```json\n" + valid + "\n```\n此外我建议后续人工复核。",
-		"我的裁决是：\n" + valid,
+		"```json\n" + valid + "\n```\n추가로 이후 사람이 다시 확인할 것을 권합니다.",
+		"제 판정은 다음과 같습니다:\n" + valid,
 	} {
 		if got := ParseVerdict(reply); got.Action != "" {
 			t.Errorf("accepted incomplete/ambiguous verdict: %q => %+v", reply, got)
@@ -48,7 +48,7 @@ func TestParseVerdictRejectsIncompleteOrAmbiguousReplies(t *testing.T) {
 // the configured fail action defaults to allow, treating it as unparseable
 // silently downgrades a DENY to an allow.
 func TestParseVerdictUnwrapsCodeFence(t *testing.T) {
-	deny := `{"decision":"deny","comment":"实际操作：删除生产文件；成功后的后果：业务数据丢失；命中规则：D4"}`
+	deny := `{"decision":"deny","comment":"실제 동작: 운영 파일 삭제; 성공 후 결과: 업무 데이터 손실; 적중 규칙: D4"}`
 	for _, reply := range []string{
 		"```json\n" + deny + "\n```",
 		"```JSON\n" + deny + "\n```",
@@ -56,14 +56,14 @@ func TestParseVerdictUnwrapsCodeFence(t *testing.T) {
 		"  ```json\n" + deny + "\n```  ",
 	} {
 		got := ParseVerdict(reply)
-		if got.Action != "deny" || !strings.HasSuffix(got.Reason, "命中规则：D4") {
+		if got.Action != "deny" || !strings.HasSuffix(got.Reason, "적중 규칙: D4") {
 			t.Errorf("fenced verdict lost: %q => %+v", reply, got)
 		}
 	}
 }
 
 func TestParseVerdictKeepsCompleteChineseExplanation(t *testing.T) {
-	reason := "实际操作：" + strings.Repeat("写入报告", 30) + "；成功后的后果：只保存文件；命中规则：A2"
+	reason := "실제 동작: " + strings.Repeat("보고서 쓰기", 30) + "; 성공 후 결과: 파일만 저장; 적중 규칙: A2"
 	raw, _ := json.Marshal(map[string]string{"decision": "allow", "comment": reason})
 	if got := ParseVerdict(string(raw)); got.Reason != reason {
 		t.Fatal("explanation was truncated or lost its rule")

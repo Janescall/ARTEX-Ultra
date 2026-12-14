@@ -11,7 +11,7 @@ export async function persistPreference(key: PreferenceKey, value: string) {
     case "none":
       return;
 
-    // 静态导出无 Node 服务端，server-cookie 退化为浏览器 cookie（写入语义等价）。
+    // 정적 내보내기에는 Node 서버가 없으므로 server-cookie 는 브라우저 cookie 로 대체된다(쓰기 의미는 같음).
     case "server-cookie":
     case "client-cookie":
       setClientCookie(key, value);

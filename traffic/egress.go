@@ -98,6 +98,6 @@ func (m *egressMatcher) Allowed(host string) bool {
 // evasion attempts; this message tells it the operation is out of scope instead.
 func egressBlockBody(host string) string {
 	return fmt.Sprintf(`{"error":"egress blocked by ARTEX platform policy","host":%q,`+
-		`"message":"【ARTEX 平台管控·非目标防御】该目标不在授权出站白名单内，连接未建立。`+
-		`请在运行策略中登记该主机后再试，不要尝试绕过。"}`, host)
+		`"message":"【ARTEX 플랫폼 통제·비대상 방어】이 대상은 허가된 아웃바운드 화이트리스트에 없어 연결이 수립되지 않았습니다. `+
+		`실행 정책에 이 호스트를 등록한 뒤 다시 시도하고, 우회를 시도하지 마세요."}`, host)
 }

@@ -20,7 +20,7 @@ logsource:
     category: application
 detection:
     keywords:
-        - '【ARTEX 平台管控·非目标防御】'
+        - '【ARTEX 플랫폼 통제·비대상 방어】'
     condition: keywords
 falsepositives:
     - Logs that quote this defense guide or the ARTEX source code for documentation purposes.

@@ -129,7 +129,7 @@ LOG_MARKERS = [
         "caveat": "Seen in outbound logs from a host running ARTEX; the string is configurable.",
     },
     {
-        "value": "【ARTEX 平台管控·非目标防御】",
+        "value": "【ARTEX 플랫폼 통제·비대상 방어】",
         "title": "platform-guard audit-log framing marker",
         "source": "guard/guard.go",
         "severity": "high",

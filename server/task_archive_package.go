@@ -590,9 +590,9 @@ func writeTaskArchivePackage(path, payloadDir string, snapshot *pgdb.TaskArchive
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			// 归档格式端到端只支持普通文件与目录（解包端对其它类型直接报错），
-			// 无法还原符号链接。跳过而非整包失败：不读取链接目标(lstat，不越出目录树)，
-			// 也不写入 symlink 条目；链接指向树内时目标文件本身仍会被单独遍历归档。
+			// 보관 형식은 처음부터 끝까지 일반 파일과 디렉터리만 지원하며(압축 해제 쪽은 다른 유형이면 바로 오류),
+			// 심볼릭 링크는 복원할 수 없다. 패키지 전체를 실패시키지 않고 건너뛴다: 링크 대상을 읽지 않고(lstat, 디렉터리 트리를 벗어나지 않음)
+			// symlink 항목도 쓰지 않는다. 링크가 트리 안을 가리키면 대상 파일 자체는 따로 순회되어 보관된다.
 			log.Printf("[task-archive] skipped symlink (not supported in archives, other files unaffected): %s", current)
 			return nil
 		}

@@ -2,8 +2,8 @@ import type { useTranslations } from "next-intl";
 
 import { Card, CardContent } from "@/components/ui/card";
 
-// 本文件被 client 页面引用，但自身是纯展示/纯函数，不直接调用 useTranslations。
-// formatBacklog 需要 i18n 单位文案，所以由调用方把 t 注入进来（tasks/approval-records 先例）。
+// 이 파일은 client 페이지가 참조하지만 그 자체는 순수 표시/순수 함수라 useTranslations 를 직접 호출하지 않는다.
+// formatBacklog 에는 i18n 단위 문구가 필요하므로 호출하는 쪽이 t 를 넘겨준다(tasks/approval-records 선례).
 type Translator = ReturnType<typeof useTranslations>;
 
 export function StatTile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
@@ -18,7 +18,7 @@ export function StatTile({ label, value, hint, tone }: { label: string; value: s
   );
 }
 
-// formatBacklog 把积压毫秒数渲染成人看得懂的量级。
+// formatBacklog 는 적체 밀리초를 사람이 읽을 수 있는 크기로 렌더링한다.
 export function formatBacklog(ms: number, t: Translator): string {
   if (!ms) return "—";
   if (ms < 60_000) return t("unit.sec", { n: Math.round(ms / 1000) });

@@ -2,10 +2,10 @@
 """
 harvest_static.py <BASE_URL> <OUTDIR>
 
-参考模板 — 非通用成品。执行前须按目标站点调整，常见改动：
-  - extract_endpoints 正则（endpoint 方言）
-  - webpack/Vite manifest 解析逻辑
-  - 微前端 publicPath、重试策略
+참고 템플릿 — 범용 완성품이 아님. 실행 전 대상 사이트에 맞게 조정해야 하며, 흔한 수정 항목:
+  - extract_endpoints 정규식(endpoint 방언)
+  - webpack/Vite manifest 파싱 로직
+  - 마이크로 프런트엔드 publicPath, 재시도 전략
 
 Static SPA bundle harvester. Framework-agnostic; tuned for webpack + Vite.
   1. Fetch entry HTML, collect script/module references.

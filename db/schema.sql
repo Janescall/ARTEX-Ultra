@@ -1,17 +1,17 @@
--- ARTEX PostgreSQL schema (单一数据源)
--- 幂等：可重复执行（IF NOT EXISTS / OR REPLACE / DROP TRIGGER IF EXISTS）。
+-- ARTEX PostgreSQL schema (단일 정보원)
+-- 멱등: 반복 실행 가능(IF NOT EXISTS / OR REPLACE / DROP TRIGGER IF EXISTS).
 
 -- =====================================================================
--- 0. 通用：updated_at 触发器
+-- 0. 공통: updated_at 트리거
 -- =====================================================================
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
 BEGIN NEW.updated_at = now(); RETURN NEW; END;
 $$ LANGUAGE plpgsql;
 
--- 安全的 text→inet 转换：非法值返回 NULL 而不是抛 22P02。assets.ip 是自由文本
--- (Agent / 资产 API 可能写进主机名)，裸转 a.ip::inet 会让单独一行脏数据把整条
--- 企业归属重算语句打挂。调用方用 try_inet(...) IS NULL 找出这些行并告警。
--- 不用 pg_input_is_valid 是因为那要 PG16+，这里要兼容更老的存量库。
+-- 안전한 text→inet 변환: 잘못된 값은 22P02 를 던지지 않고 NULL 을 반환한다. assets.ip 는 자유 텍스트라
+-- (Agent / 자산 API 가 호스트명을 써 넣을 수 있음), a.ip::inet 으로 그냥 변환하면 더러운 행 하나 때문에
+-- 기업 귀속 재계산 문장 전체가 실패한다. 호출 측은 try_inet(...) IS NULL 로 이런 행을 찾아 경고한다.
+-- pg_input_is_valid 를 쓰지 않는 이유는 PG16+ 가 필요해서이며, 여기서는 더 오래된 기존 DB 와도 호환해야 한다.
 CREATE OR REPLACE FUNCTION try_inet(value text) RETURNS inet AS $$
 BEGIN
     RETURN value::inet;
@@ -21,7 +21,7 @@ END;
 $$ LANGUAGE plpgsql IMMUTABLE STRICT;
 
 -- =====================================================================
--- A. 资产层：companies / assets / company_scope
+-- A. 자산 계층:companies / assets / company_scope
 -- =====================================================================
 
 CREATE TABLE IF NOT EXISTS companies (
@@ -148,7 +148,7 @@ CREATE INDEX IF NOT EXISTS idx_sv2_icp ON company_scope(value) WHERE kind = 'icp
 CREATE INDEX IF NOT EXISTS idx_sv2_company ON company_scope(company_id);
 
 -- =====================================================================
--- B. 推理探索层
+-- B. 추론·탐색 계층
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS explorations (
     id          BIGSERIAL PRIMARY KEY,
@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS exploration_nodes (
     )
 );
 ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS blocked_reason TEXT;
--- 意图假删除(soft delete):state='deleted' 时,delete_reason 记用户填写的删除原因。
+-- 의도 소프트 삭제(soft delete): state='deleted' 일 때 delete_reason 에 사용자가 입력한 삭제 사유를 기록한다.
 ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS delete_reason TEXT;
 -- cold-digest (§2.3/§5.3): content_version bumps on any change that could alter a
 -- digest body (summary/state/confidence); cold_since_round stamps the planner round
@@ -282,7 +282,7 @@ CREATE INDEX IF NOT EXISTS idx_anchor_asset ON exploration_anchors(asset_id);
 
 -- task_constraints: operator-authored operation constraints (allow/deny) for a task.
 -- Extracted by the goals decomposer at round 0 (from goal/description), editable at
--- runtime by the main agent + 总览「约束管理」. Injected into the planner/worker system
+-- runtime by the main agent + 개요 「제약 관리」. Injected into the planner/worker system
 -- prompt each round (config-gated) to keep exploration within the operator's boundary.
 CREATE TABLE IF NOT EXISTS task_constraints (
     id             BIGSERIAL PRIMARY KEY,
@@ -340,7 +340,7 @@ CREATE INDEX IF NOT EXISTS idx_act_latest ON activity(exploration_id, created_at
 
 -- main_sessions records the resettable main-agent conversation segments of a task.
 -- Segment 0 (the original session) is implicit and never stored; this table holds
--- only the extra segments created by "新建会话" (seq >= 1). The current segment is
+-- only the extra segments created by "새 세션" (seq >= 1). The current segment is
 -- MAX(seq) or 0. Each segment gets its own transcript file + activity slice; the
 -- task's exploration graph/assets/goal are shared and never reset.
 CREATE TABLE IF NOT EXISTS main_sessions (
@@ -397,32 +397,32 @@ CREATE TABLE IF NOT EXISTS llm_profiles (
     rate_per_second  DOUBLE PRECISION NOT NULL DEFAULT 0,
     rate_per_minute  DOUBLE PRECISION NOT NULL DEFAULT 0,
     context_window_k INTEGER NOT NULL DEFAULT 0,
-    -- 思考参数拆成两个独立字段：thinking_type=思考开关(''/disabled/enabled)，
-    -- reasoning_effort=思考强度(''/low/medium/high/xhigh/max)，互不牵连。
+    -- 사고 파라미터를 독립된 두 필드로 분리: thinking_type=사고 스위치(''/disabled/enabled),
+    -- reasoning_effort=사고 강도(''/low/medium/high/xhigh/max), 서로 영향을 주지 않는다.
     reasoning_effort TEXT NOT NULL DEFAULT '',
     thinking_type    TEXT NOT NULL DEFAULT '',
     is_default       BOOLEAN NOT NULL DEFAULT false,
-    -- 轮询(故障转移)参数，见 docs/LLM轮询设计.md：
-    --   priority     顺位，越大越先被选中；激活配置(is_default)永远排链首，与本值无关。
-    --   pool_exclude true=不作为故障转移目标(仍可被 agent/任务显式绑定使用)。
+    -- 폴링(장애 조치) 파라미터, docs/LLM轮询设计.md 참고:
+    --   priority     순위, 클수록 먼저 선택된다. 활성 설정(is_default)은 이 값과 무관하게 항상 체인 맨 앞에 온다.
+    --   pool_exclude true=장애 조치 대상으로 쓰지 않음(agent/작업이 명시적으로 바인딩하면 여전히 사용 가능).
     priority         INTEGER NOT NULL DEFAULT 0,
     pool_exclude     BOOLEAN NOT NULL DEFAULT false,
-    -- streaming=true(默认)走流式 SSE；false 走真·非流式(stream:false，一次性 JSON)。
+    -- streaming=true(기본값)은 스트리밍 SSE, false 는 진짜 비스트리밍(stream:false, 한 번에 받는 JSON).
     streaming        BOOLEAN NOT NULL DEFAULT true,
-    -- 单次回复的输出上限(token)。0=不发送该字段，由服务端默认值决定——保持既有行为。
-    -- 与 context_window_k(模型总容量，仅本地用于压缩阈值)是两回事：本值会随请求发出。
+    -- 한 번의 응답 출력 상한(token). 0=이 필드를 보내지 않고 서버 기본값에 맡긴다 — 기존 동작 유지.
+    -- context_window_k(모델 전체 용량, 로컬에서 압축 임계값에만 사용)와는 별개다: 이 값은 요청과 함께 전송된다.
     max_tokens       INTEGER NOT NULL DEFAULT 0,
-    -- 输出上限用哪个请求字段名，仅对 format='openai' 生效：
-    --   ''                      = max_tokens(默认，兼容绝大多数网关)
-    --   'max_completion_tokens' = 新字段；OpenAI 推理模型(o 系列/GPT-5)只认它，
-    --                             发 max_tokens 会被 unsupported_parameter 拒绝。
-    -- anthropic(max_tokens 必填)与 openai-responses(max_output_tokens)自带字段名，不受此值影响。
+    -- 출력 상한에 어느 요청 필드명을 쓸지. format='openai' 에만 적용된다:
+    --   ''                      = max_tokens(기본값, 대부분의 게이트웨이와 호환)
+    --   'max_completion_tokens' = 새 필드. OpenAI 추론 모델(o 시리즈/GPT-5)은 이것만 인식하며,
+    --                             max_tokens 를 보내면 unsupported_parameter 로 거부된다.
+    -- anthropic(max_tokens 필수)와 openai-responses(max_output_tokens)는 자체 필드명을 쓰므로 이 값의 영향을 받지 않는다.
     max_tokens_field TEXT NOT NULL DEFAULT '',
-    -- 自定义会话头：非空时每次请求带一个该名字的 HTTP 头，头值=当前运行的 session id
-    -- (chat 会话/worker 意图)。用于某些按 session-id 头做提示缓存/粘性路由的网关。''=不发送。
+    -- 사용자 정의 세션 헤더: 비어 있지 않으면 요청마다 이 이름의 HTTP 헤더를 붙이며, 헤더 값=현재 실행 중인 session id
+    -- (chat 세션/worker 의도). session-id 헤더로 프롬프트 캐시/고정 라우팅을 하는 일부 게이트웨이용. ''=보내지 않음.
     session_header_key TEXT NOT NULL DEFAULT '',
-    -- 重试覆盖：次数 0=用全局默认/-1=关闭/>0=该值；间隔 0=用默认指数退避/>0=固定毫秒。
-    -- 三组分别对应建连重试、空响应重试、同 provider 安全窗口重试，详见下方 ALTER 处注释。
+    -- 재시도 재정의: 횟수 0=전역 기본값 사용/-1=끔/>0=그 값. 간격 0=기본 지수 백오프 사용/>0=고정 밀리초.
+    -- 세 묶음은 각각 연결 재시도, 빈 응답 재시도, 같은 provider 안전 구간 재시도에 대응한다. 자세한 내용은 아래 ALTER 부분 주석 참고.
     retry_connect_attempts    INTEGER NOT NULL DEFAULT 0,
     retry_connect_interval_ms INTEGER NOT NULL DEFAULT 0,
     retry_empty_attempts      INTEGER NOT NULL DEFAULT 0,
@@ -436,55 +436,55 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_one_default ON llm_profiles(is_default)
 DROP TRIGGER IF EXISTS trg_llm_upd ON llm_profiles;
 CREATE TRIGGER trg_llm_upd BEFORE UPDATE ON llm_profiles
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
--- 轮询顺位/排除标记；补旧库。默认 0 / false = 全部配置都参与轮询。
+-- 폴링 순위/제외 표시. 기존 DB 보강. 기본값 0 / false = 모든 설정이 폴링에 참여.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS priority     INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS pool_exclude BOOLEAN NOT NULL DEFAULT false;
--- 流式开关；补旧库。默认 true = 保持既有的流式行为，旧配置无感升级。
+-- 스트리밍 스위치. 기존 DB 보강. 기본값 true = 기존 스트리밍 동작 유지, 기존 설정은 자연스럽게 업그레이드.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS streaming    BOOLEAN NOT NULL DEFAULT true;
--- 放开 format 约束以容纳 openai-responses(OpenAI Responses API)；补旧库。
--- 每次启动执行,幂等:先删旧 CHECK 再建含三值的新 CHECK。
+-- openai-responses(OpenAI Responses API)를 수용하도록 format 제약을 완화. 기존 DB 보강.
+-- 매 시작 시 실행, 멱등: 기존 CHECK 를 먼저 지우고 세 값을 포함한 새 CHECK 를 만든다.
 ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_format_check;
 ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_format_check
     CHECK (format IN ('openai','anthropic','openai-responses'));
 
--- 输出上限及其字段名；补旧库。默认 0 / '' = 不发送上限、沿用 max_tokens 字段名，
--- 旧配置行为完全不变。
+-- 출력 상한과 그 필드명. 기존 DB 보강. 기본값 0 / '' = 상한을 보내지 않고 max_tokens 필드명을 그대로 사용,
+-- 기존 설정의 동작은 전혀 바뀌지 않는다.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS max_tokens       INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS max_tokens_field TEXT    NOT NULL DEFAULT '';
--- 同 format：先删再建，保证每次启动幂等。
+-- format 과 같음: 먼저 지우고 다시 만들어 매 시작 시 멱등을 보장한다.
 ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_max_tokens_field_check;
 ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_max_tokens_field_check
     CHECK (max_tokens_field IN ('','max_completion_tokens'));
 ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_max_tokens_check;
 ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_max_tokens_check
     CHECK (max_tokens >= 0);
--- 自定义会话头名；补旧库。默认 '' = 不发送，旧配置行为不变。
+-- 사용자 정의 세션 헤더 이름. 기존 DB 보강. 기본값 '' = 보내지 않음, 기존 설정 동작 불변.
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS session_header_key TEXT NOT NULL DEFAULT '';
 
--- 单配置的重试覆盖（见 docs/LLM重试设计.md）。三组各自一对「次数 + 固定间隔」，
--- 语义统一：次数 0=沿用全局默认、-1=关闭该层重试、>0=用该值；间隔 0=沿用该层的
--- 默认指数退避、>0=改用这个固定毫秒数。全部默认 0，所以旧库/旧配置行为不变。
---   connect = 建连重试（SDK doStream：连接重置/超时/429/5xx，流开始前）
---   empty   = 空响应重试（SDK：完成但没有任何 content block，仅 openai 格式）
---   stream  = 同 provider 安全窗口重试（本项目 task_llm：未交付输出前的断流重放）
+-- 설정별 재시도 재정의(docs/LLM重试设计.md 참고). 세 묶음이 각각 「횟수 + 고정 간격」 한 쌍을 가지며,
+-- 의미는 통일: 횟수 0=전역 기본값 사용, -1=해당 계층 재시도 끔, >0=그 값 사용. 간격 0=해당 계층의
+-- 기본 지수 백오프 사용, >0=이 고정 밀리초 값 사용. 모두 기본값 0 이므로 기존 DB/기존 설정 동작은 바뀌지 않는다.
+--   connect = 연결 재시도(SDK doStream: 연결 리셋/타임아웃/429/5xx, 스트림 시작 전)
+--   empty   = 빈 응답 재시도(SDK: 완료했지만 content block 이 하나도 없음, openai 형식만)
+--   stream  = 같은 provider 안전 구간 재시도(이 프로젝트 task_llm: 출력을 넘기기 전 끊긴 스트림 재생)
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_connect_attempts    INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_connect_interval_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_empty_attempts      INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_empty_interval_ms   INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_stream_attempts     INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS retry_stream_interval_ms  INTEGER NOT NULL DEFAULT 0;
--- 同 format：先删再建，保证每次启动幂等。次数下限 -1(关闭)，间隔不能为负。
+-- format 과 같음: 먼저 지우고 다시 만들어 매 시작 시 멱등을 보장한다. 횟수 하한 -1(끔), 간격은 음수 불가.
 ALTER TABLE llm_profiles DROP CONSTRAINT IF EXISTS llm_profiles_retry_check;
 ALTER TABLE llm_profiles ADD  CONSTRAINT llm_profiles_retry_check CHECK (
     retry_connect_attempts >= -1 AND retry_empty_attempts >= -1 AND retry_stream_attempts >= -1
     AND retry_connect_interval_ms >= 0 AND retry_empty_interval_ms >= 0 AND retry_stream_interval_ms >= 0);
 
--- 思考开关字段 thinking_type，从旧的单一 reasoning_effort 语义一次性拆分而来。
--- schema.sql 每次启动都执行，故迁移必须只跑一次：仅当该列尚不存在时才回填，
--- 否则每次启动都会把用户后来手动设的组合覆盖回去。旧 reasoning_effort 语义：
---   'off'                    → 显式关闭  → thinking_type='disabled'，强度清空
---   'low/medium/high/max'    → 开启+强度 → thinking_type='enabled'，强度保留
---   ''                       → 不发送    → 两者皆空(默认)
+-- 사고 스위치 필드 thinking_type 은 예전의 단일 reasoning_effort 의미에서 한 번에 분리해 온 것이다.
+-- schema.sql 매 시작 시 실행되므로 마이그레이션은 한 번만 돌아야 한다: 이 열이 아직 없을 때만 백필하고,
+-- 그렇지 않으면 매 시작마다 사용자가 나중에 직접 설정한 조합을 덮어쓴다. 예전 reasoning_effort 의미:
+--   'off'                    → 명시적 끔    → thinking_type='disabled', 강도 비움
+--   'low/medium/high/max'    → 켜기+강도   → thinking_type='enabled', 강도 유지
+--   ''                       → 보내지 않음 → 둘 다 비움(기본값)
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -499,20 +499,20 @@ BEGIN
     END IF;
 END $$;
 
--- LLM 轮询熔断状态：某个配置连续失败(余额不足/key 失效/限流)后进入冷却，冷却期内
--- 轮询直接跳过它。内存态为准，这里落库只为重启后不丢冷却窗口——加载时只取尚未
--- 到期的行(open_until > now)，已到期的自然回到"正常"，等下一次调用半开试探。
+-- LLM 폴링 서킷 브레이커 상태: 어떤 설정이 연속 실패(잔액 부족/key 무효/속도 제한)하면 냉각에 들어가고, 냉각 기간에는
+-- 폴링이 그 설정을 바로 건너뛴다. 메모리 상태가 기준이며, 여기 저장하는 것은 재시작 후 냉각 구간을 잃지 않기 위해서다 — 로드 시
+-- 아직 만료되지 않은 행(open_until > now)만 가져오고, 만료된 것은 자연스럽게 "정상"으로 돌아가 다음 호출에서 반개방 시험을 한다.
 CREATE TABLE IF NOT EXISTS llm_profile_health (
     profile_id  BIGINT PRIMARY KEY REFERENCES llm_profiles(id) ON DELETE CASCADE,
-    fails       INTEGER NOT NULL DEFAULT 0,  -- 当前连续失败次数(成功即清零)
-    trips       INTEGER NOT NULL DEFAULT 0,  -- 累计熔断次数,用于冷却时间指数退避
-    open_until  TIMESTAMPTZ,                 -- 冷却截止;NULL/过期 = 未熔断
+    fails       INTEGER NOT NULL DEFAULT 0,  -- 현재 연속 실패 횟수(성공 시 0 으로 초기화)
+    trips       INTEGER NOT NULL DEFAULT 0,  -- 누적 차단 횟수, 냉각 시간 지수 백오프에 사용
+    open_until  TIMESTAMPTZ,                 -- 냉각 종료 시각. NULL/만료 = 차단되지 않음
     last_error  TEXT NOT NULL DEFAULT '',
     last_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =====================================================================
--- D. 任务层
+-- D. 작업 계층
 -- =====================================================================
 -- Global task categories are intentionally independent from task templates.
 -- Deleting a category only moves its tasks back to the uncategorized bucket.
@@ -564,20 +564,20 @@ CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)          WHERE dele
 DROP TRIGGER IF EXISTS trg_tasks_upd ON tasks;
 CREATE TRIGGER trg_tasks_upd BEFORE UPDATE ON tasks
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
--- planner 心跳触发间隔(秒);补旧库。默认 300s(5min)。见 docs/planner-trigger-impl-plan.md
+-- planner 하트비트 트리거 간격(초). 기존 DB 보강. 기본값 300s(5min). 참고: docs/planner-trigger-impl-plan.md
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS plan_heartbeat_seconds INTEGER NOT NULL DEFAULT 300;
--- 并发上限挂起态;补旧库。true=因并发上限排队、等待空位自动启动。
+-- 동시 실행 상한 대기 상태. 기존 DB 보강. true=동시 실행 상한 때문에 대기열에 있으며, 빈자리가 나면 자동 시작.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS queued BOOLEAN NOT NULL DEFAULT false;
--- 资产覆盖度功能开关;补旧库。true(默认)=计算/展示测试覆盖度、自动累积测试范围、
--- 给 agent 开放 add_task_scope/list_untested_assets;false=全部关闭(见 task_scope.go)。
--- 存量任务默认 true 保持原行为;company 关联(task_scope kind=company)不受此开关影响。
+-- 자산 커버리지 기능 스위치. 기존 DB 보강. true(기본값)=테스트 커버리지 계산/표시, 테스트 범위 자동 누적,
+-- agent 에 add_task_scope/list_untested_assets 공개. false=모두 끔(task_scope.go 참고).
+-- 기존 작업은 기본값 true 로 원래 동작 유지. company 연결(task_scope kind=company)은 이 스위치의 영향을 받지 않는다.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS coverage_enabled BOOLEAN NOT NULL DEFAULT true;
 -- queued_at makes admission FIFO reflect the actual enqueue order rather than the
 -- task creation order. queue_mode distinguishes first bootstrap from resuming an
 -- exploration that already owns goals/history.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS queued_at TIMESTAMPTZ;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS queue_mode TEXT NOT NULL DEFAULT '';
--- 可选的任务名称;补旧库。空串=未命名,前端展示时回退到描述。
+-- 선택적 작업 이름. 기존 DB 보강. 빈 문자열=이름 없음, 프런트엔드 표시 시 설명으로 대체.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS category_id BIGINT REFERENCES task_categories(id) ON DELETE SET NULL;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ;
@@ -642,14 +642,14 @@ CREATE TABLE IF NOT EXISTS task_templates (
     nkey        TEXT NOT NULL UNIQUE,
     description TEXT NOT NULL,
     goal        TEXT NOT NULL,
-    -- 预设的任务分类；分类删除时置空（与 tasks.category_id 一致，不阻断）。
+    -- 미리 정한 작업 분류. 분류가 삭제되면 비운다(tasks.category_id 와 같이 차단하지 않음).
     category_id     BIGINT REFERENCES task_categories(id) ON DELETE SET NULL,
-    -- 预设的任务级拦截/允许规则快照(AssetInterceptRuleInput 数组)；应用模板时灌进新任务。
+    -- 미리 정한 작업 단위 차단/허용 규칙 스냅샷(AssetInterceptRuleInput 배열). 템플릿 적용 시 새 작업에 채워 넣는다.
     intercept_rules JSONB NOT NULL DEFAULT '[]',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- 补旧库(已发版,加列带 IF NOT EXISTS)。
+-- 기존 DB 보강(이미 배포됨, 열 추가 시 IF NOT EXISTS 포함).
 ALTER TABLE task_templates ADD COLUMN IF NOT EXISTS category_id BIGINT REFERENCES task_categories(id) ON DELETE SET NULL;
 ALTER TABLE task_templates ADD COLUMN IF NOT EXISTS intercept_rules JSONB NOT NULL DEFAULT '[]';
 CREATE INDEX IF NOT EXISTS idx_task_templates_updated ON task_templates(updated_at DESC, id DESC);
@@ -693,7 +693,7 @@ CREATE TRIGGER trg_task_asset_links_upd BEFORE UPDATE ON task_asset_links
 CREATE OR REPLACE FUNCTION sync_task_asset_links() RETURNS trigger AS $$
 BEGIN
     INSERT INTO task_asset_links(task_id, asset_id, source, source_summary)
-    SELECT task.id, NEW.id, 'system', '任务执行期间自动关联'
+    SELECT task.id, NEW.id, 'system', '작업 실행 중 자동 연결'
     FROM unnest(NEW.task_ids) AS requested(task_id)
     JOIN tasks task ON task.id=requested.task_id AND task.deleted_at IS NULL
     ON CONFLICT (task_id, asset_id) DO NOTHING;
@@ -711,7 +711,7 @@ CREATE TRIGGER trg_assets_task_links AFTER INSERT OR UPDATE OF task_ids ON asset
 -- Existing installations receive an auditable legacy source without rewriting
 -- task_ids. Ignore stale array ids that no longer resolve to a live task.
 INSERT INTO task_asset_links(task_id, asset_id, source, source_summary)
-SELECT task.id, asset.id, 'legacy', '由历史任务资产关联迁移'
+SELECT task.id, asset.id, 'legacy', '과거 작업 자산 연결에서 이관'
 FROM assets asset
 CROSS JOIN LATERAL unnest(asset.task_ids) AS requested(task_id)
 JOIN tasks task ON task.id=requested.task_id AND task.deleted_at IS NULL
@@ -755,12 +755,12 @@ WHERE t.active_llm_profile_id IS NULL
   AND t.llm_profile_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM task_llm_profiles x WHERE x.task_id=t.id AND x.profile_id=t.llm_profile_id);
 
--- 任务测试范围（资产覆盖度的分母 + 授权边界）。
---   自动填(source='auto')：insertAssets 顶层按 worker 显式插入的资产类型加保守范围
---     （root_domain→root_domain，subdomain/service/endpoint→subdomain(host)，ip→ip）；
---     side-effect 派生的资产不入范围（钩子在 handler 顶层，派生在 db 层内部）。
---   agent 填(source='agent')：add_task_scope 加 company/root_domain/subdomain/ip。
--- 覆盖度 = 匹配 active 行的 assets（分母）中，被 fact 节点锚定过的占比（分子）。
+-- 작업 테스트 범위(자산 커버리지의 분모 + 권한 경계).
+--   자동 입력(source='auto'): insertAssets 최상위에서 worker 가 명시적으로 삽입한 자산 유형에 따라 보수적인 범위를 추가
+--     (root_domain→root_domain, subdomain/service/endpoint→subdomain(host), ip→ip).
+--     side-effect 로 파생된 자산은 범위에 넣지 않는다(훅은 handler 최상위, 파생은 db 계층 내부).
+--   agent 입력(source='agent'): add_task_scope 로 company/root_domain/subdomain/ip 를 추가.
+-- 커버리지 = active 행과 매칭되는 assets(분모) 중 fact 노드에 고정된 적이 있는 비율(분자).
 CREATE TABLE IF NOT EXISTS task_scope (
     id          BIGSERIAL PRIMARY KEY,
     task_id     BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -773,12 +773,12 @@ CREATE TABLE IF NOT EXISTS task_scope (
     reason      TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- 旧库升级：扩展任务范围，使其与企业范围的单文本框识别能力一致。
+-- 기존 DB 업그레이드: 작업 범위를 확장해 기업 범위의 단일 텍스트 상자 인식 능력과 맞춘다.
 ALTER TABLE task_scope ADD COLUMN IF NOT EXISTS value TEXT;
 ALTER TABLE task_scope DROP CONSTRAINT IF EXISTS task_scope_kind_check;
 ALTER TABLE task_scope ADD CONSTRAINT task_scope_kind_check
     CHECK (kind IN ('company','root_domain','subdomain','ip','cidr','icp','keyword'));
--- 去重：同一 task 的同一条范围只存一次（自动填批量插入靠它幂等）。
+-- 중복 제거: 같은 task 의 같은 범위는 한 번만 저장한다(자동 입력 일괄 삽입은 이것으로 멱등).
 DROP INDEX IF EXISTS uq_task_scope;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_task_scope_v2 ON task_scope(
     task_id, kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(company_id,0), COALESCE(value,''));
@@ -787,7 +787,7 @@ CREATE INDEX IF NOT EXISTS idx_ts_net     ON task_scope USING GIST(net inet_ops)
 CREATE INDEX IF NOT EXISTS idx_ts_company ON task_scope(company_id) WHERE kind = 'company';
 
 -- =====================================================================
--- E. Agents / 提示词模板 / 变量目录
+-- E. Agents / 프롬프트 템플릿 / 변수 카탈로그
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS agents (
     id                BIGSERIAL PRIMARY KEY,
@@ -814,13 +814,13 @@ CREATE TABLE IF NOT EXISTS agents (
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT agents_role_ck CHECK (role IN ('goals','main','planner','worker','assistant'))
 );
--- 加列迁移(已发版,旧库升级补列;新库 CREATE 已含。迁移不带 CHECK:旧库存量安全 + 后端写入白名单兜底)。
+-- 열 추가 마이그레이션(이미 배포됨, 기존 DB 업그레이드 시 열 보강. 새 DB 는 CREATE 에 이미 포함. 마이그레이션에 CHECK 없음: 기존 데이터 안전 + 백엔드 쓰기 화이트리스트로 보완).
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS trigger_run_mode     TEXT    NOT NULL DEFAULT 'serial';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS trigger_merge_mode   TEXT    NOT NULL DEFAULT 'all';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS trigger_max_parallel INTEGER NOT NULL DEFAULT 5;
--- per-agent LLM 绑定(agent 级默认模型):列自初版即在上方 CREATE 中,此 ALTER 仅为极旧库兜底(幂等)。
+-- per-agent LLM 바인딩(agent 단위 기본 모델): 이 열은 초판부터 위 CREATE 에 있으며, 이 ALTER 는 아주 오래된 DB 를 위한 보완일 뿐이다(멱등).
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS llm_profile_id BIGINT REFERENCES llm_profiles(id) ON DELETE SET NULL;
--- run_seconds 单次 run 墙钟默认 600→1200:只改列默认(影响将来新插入的行),不动旧库存量行。
+-- run_seconds 단일 run 벽시계 기본값 600→1200: 열 기본값만 바꾸며(앞으로 새로 삽입되는 행에 영향), 기존 DB 의 행은 건드리지 않는다.
 ALTER TABLE agents ALTER COLUMN run_seconds SET DEFAULT 1200;
 CREATE INDEX IF NOT EXISTS idx_agents_llm_profile ON agents(llm_profile_id) WHERE llm_profile_id IS NOT NULL;
 DROP TRIGGER IF EXISTS trg_agents_upd ON agents;
@@ -837,7 +837,7 @@ CREATE TABLE IF NOT EXISTS agent_prompts (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (agent_id, version)
 );
--- 循环外键：agents.current_prompt_id → agent_prompts.id（需在两表创建后加）
+-- 순환 외래 키: agents.current_prompt_id → agent_prompts.id(두 테이블을 만든 뒤 추가해야 함)
 DO $$ BEGIN
     ALTER TABLE agents ADD CONSTRAINT fk_agents_curprompt
         FOREIGN KEY (current_prompt_id) REFERENCES agent_prompts(id) ON DELETE SET NULL;
@@ -854,7 +854,7 @@ CREATE TABLE IF NOT EXISTS agent_prompt_vars (
 );
 
 -- =====================================================================
--- F. MCP 服务
+-- F. MCP 서비스
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS mcp_servers (
     id          BIGSERIAL PRIMARY KEY,
@@ -865,7 +865,7 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     env         JSONB NOT NULL DEFAULT '{}',
     url         TEXT,
     enabled     BOOLEAN NOT NULL DEFAULT true,
-    insecure    BOOLEAN NOT NULL DEFAULT false,  -- http: 跳过 TLS 证书校验(自签证书场景, issue #108)
+    insecure    BOOLEAN NOT NULL DEFAULT false,  -- http: TLS 인증서 검증 생략(자체 서명 인증서 상황, issue #108)
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -874,15 +874,15 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
 ALTER TABLE mcp_servers DROP CONSTRAINT IF EXISTS mcp_servers_transport_check;
 ALTER TABLE mcp_servers ADD CONSTRAINT mcp_servers_transport_check
     CHECK (transport IN ('stdio','http','sse'));
--- 旧库补列(schema.sql 每次启动都会 Exec)。
+-- 기존 DB 열 보강(schema.sql 은 매 시작 시 Exec 된다).
 ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS insecure BOOLEAN NOT NULL DEFAULT false;
 DROP TRIGGER IF EXISTS trg_mcp_upd ON mcp_servers;
 CREATE TRIGGER trg_mcp_upd BEFORE UPDATE ON mcp_servers
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- 默认数据源占位：ScopeSentry 资产同步 MCP（地址与认证均留空、未启用）。
--- 供「资产同步」页检测数据源是否已配置；用户在页面填入 url 与 X-API-Key 后再启用。
--- 仅在缺失时插入，绝不覆盖用户已配置/已启用的服务器（schema.sql 每次启动都会 Exec）。
+-- 기본 데이터 소스 자리표시자: ScopeSentry 자산 동기화 MCP(주소와 인증 모두 비워 두고 비활성).
+-- 「자산 동기화」 페이지가 데이터 소스 설정 여부를 확인하는 데 쓴다. 사용자가 페이지에서 url 과 X-API-Key 를 입력한 뒤 활성화한다.
+-- 없을 때만 삽입하며, 사용자가 이미 설정/활성화한 서버는 절대 덮어쓰지 않는다(schema.sql 은 매 시작 시 Exec 된다).
 INSERT INTO mcp_servers (name, transport, url, env, enabled)
 VALUES ('ScopeSentry', 'http', NULL, '{"X-API-Key":""}', false)
 ON CONFLICT (name) DO NOTHING;
@@ -898,7 +898,7 @@ CREATE TABLE IF NOT EXISTS mcp_tools_cache (
 );
 
 -- =====================================================================
--- G. 可见性：agent × mcp / skill
+-- G. 가시성: agent × mcp / skill
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS agent_visibility (
     agent_id      BIGINT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
@@ -920,9 +920,9 @@ CREATE TABLE IF NOT EXISTS agent_skill_visibility (
 );
 CREATE INDEX IF NOT EXISTS idx_askv_skill ON agent_skill_visibility(skill_name);
 
--- Skill 调用账本（见 db/skill_usage.go）。一次 Skill() 调用一行，只记维度不记正文。
--- 刻意不设外键：任务/会话删除后统计仍要保留（与 llm_usage 同理），skill 本身也只是
--- 文件系统上的目录名，没有对应的表。
+-- Skill 호출 원장(db/skill_usage.go 참고). Skill() 호출 한 번에 한 행, 차원만 기록하고 본문은 기록하지 않는다.
+-- 일부러 외래 키를 두지 않는다: 작업/세션이 삭제돼도 통계는 남아야 하며(llm_usage 와 같은 이유), skill 자체도
+-- 파일 시스템의 디렉터리 이름일 뿐 대응하는 테이블이 없다.
 CREATE TABLE IF NOT EXISTS skill_usage (
     id             BIGSERIAL PRIMARY KEY,
     ts             TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -933,15 +933,15 @@ CREATE TABLE IF NOT EXISTS skill_usage (
     intent_id      BIGINT,
     session_id     TEXT,
     args_len       INTEGER NOT NULL DEFAULT 0,
-    -- false = 模型点名了一个不存在的 skill(未命中)。这类行同样保留：它反映"想用但没有"
-    -- 的缺口，是补 skill 的依据。
+    -- false = 모델이 존재하지 않는 skill 을 지목함(미적중). 이런 행도 남긴다: "쓰고 싶은데 없는"
+    -- 공백을 반영하므로 skill 을 보강하는 근거가 된다.
     found          BOOLEAN NOT NULL DEFAULT true
 );
 CREATE INDEX IF NOT EXISTS idx_skill_usage_skill ON skill_usage(skill, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_skill_usage_task  ON skill_usage(task_id);
 
--- 工具调用账本（见 db/tool_usage.go）。一次实际 CoreTool.Call 一行，只记归属维度，
--- 不保存工具参数或返回内容。刻意不设外键，任务、会话或自定义工具删除后仍保留统计。
+-- 도구 호출 원장(db/tool_usage.go 참고). 실제 CoreTool.Call 한 번에 한 행, 귀속 차원만 기록하고
+-- 도구 인자나 반환 내용은 저장하지 않는다. 일부러 외래 키를 두지 않아 작업, 세션, 사용자 정의 도구가 삭제돼도 통계는 남는다.
 CREATE TABLE IF NOT EXISTS tool_usage (
     id             BIGSERIAL PRIMARY KEY,
     ts             TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -956,7 +956,7 @@ CREATE INDEX IF NOT EXISTS idx_tool_usage_tool ON tool_usage(tool_key, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_tool_usage_task ON tool_usage(task_id);
 
 -- =====================================================================
--- H. 内置工具目录
+-- H. 내장 도구 카탈로그
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS tools (
     key         TEXT PRIMARY KEY,
@@ -975,7 +975,7 @@ CREATE TRIGGER trg_tools_upd BEFORE UPDATE ON tools
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- =====================================================================
--- I. 会话（对话页）
+-- I. 세션(대화 페이지)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS conversations (
     id             BIGSERIAL PRIMARY KEY,
@@ -1014,7 +1014,7 @@ CREATE INDEX IF NOT EXISTS idx_conv_act_tool_call ON conversation_activities(con
   WHERE kind IN ('tool_use', 'tool_result');
 
 -- =====================================================================
--- J. Agent 触发器
+-- J. Agent 트리거
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS agent_triggers (
     id                          BIGSERIAL PRIMARY KEY,
@@ -1038,7 +1038,7 @@ CREATE TABLE IF NOT EXISTS agent_triggers (
     updated_at                  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_agent_triggers_agent ON agent_triggers(agent_key);
--- 加列迁移(已发版,旧库升级补列;新库 CREATE 已含这些列,ALTER 为 no-op)。幂等,每次启动可重复执行。
+-- 열 추가 마이그레이션(이미 배포됨, 기존 DB 업그레이드 시 열 보강. 새 DB 는 CREATE 에 이미 이 열들이 있어 ALTER 는 no-op). 멱등이며 매 시작 시 반복 실행 가능.
 ALTER TABLE agent_triggers ADD COLUMN IF NOT EXISTS on_tool_call        BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE agent_triggers ADD COLUMN IF NOT EXISTS tool_call_message   TEXT    NOT NULL DEFAULT '';
 ALTER TABLE agent_triggers ADD COLUMN IF NOT EXISTS tool_names          TEXT    NOT NULL DEFAULT '';
@@ -1054,7 +1054,7 @@ CREATE TABLE IF NOT EXISTS scheduler_state (
 );
 
 -- =====================================================================
--- K. 拦截规则
+-- K. 차단 규칙
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS intercept_rules (
     id              BIGSERIAL PRIMARY KEY,
@@ -1090,42 +1090,42 @@ CREATE TABLE IF NOT EXISTS intercept_pending (
     tool_input      JSONB NOT NULL DEFAULT '{}',
     status          TEXT NOT NULL DEFAULT 'pending'
                         CHECK (status IN ('pending', 'allowed', 'denied', 'timeout')),
-    -- 判定理由:规则命中时为规则 message;LLM 兜底判定时为模型给的简短理由(前缀 [模型])。
+    -- 판정 사유: 규칙 적중 시 규칙 message, LLM 보완 판정 시 모델이 준 짧은 사유(접두사 [모델]).
     reason          TEXT NOT NULL DEFAULT '',
     decided_at      TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_intercept_pending_status ON intercept_pending(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_intercept_pending_task   ON intercept_pending(task_id, created_at DESC);
--- 补旧库:reason 列(已发版,加列要带 IF NOT EXISTS)。
+-- 기존 DB 보강: reason 열(이미 배포됨, 열 추가 시 IF NOT EXISTS 필수).
 ALTER TABLE intercept_pending ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
 -- Detail payloads are lazy-loaded; NULL preserves the meaning of legacy history.
 ALTER TABLE intercept_pending ADD COLUMN IF NOT EXISTS audit JSONB;
 ALTER TABLE intercept_pending ADD COLUMN IF NOT EXISTS decision_source TEXT NOT NULL DEFAULT '';
 UPDATE intercept_pending SET decision_source=CASE WHEN rule_id IS NOT NULL THEN 'rule'
- WHEN reason LIKE '[模型]%' THEN 'model' ELSE 'unknown' END WHERE decision_source='';
+ WHEN reason LIKE '[모델]%' THEN 'model' ELSE 'unknown' END WHERE decision_source='';
 
 -- =====================================================================
--- L. 漏洞发现持久化
+-- L. 취약점 발견 영속화
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS findings (
     id          BIGSERIAL PRIMARY KEY,
     task_id     BIGINT REFERENCES tasks(id) ON DELETE SET NULL,
     node_id     BIGINT REFERENCES exploration_nodes(id) ON DELETE SET NULL,
     vulnclass   TEXT NOT NULL DEFAULT '',
-    -- 漏洞名称(可读标题)；为空时前端回退展示 vulnclass。severity 取值：
-    -- critical 严重 / high 高 / medium 中 / low 低（不加 CHECK，与 status 一致由 server 白名单校验）。
+    -- 취약점 이름(읽기 쉬운 제목). 비어 있으면 프런트엔드가 vulnclass 로 대체 표시. severity 값:
+    -- critical 심각 / high 높음 / medium 중간 / low 낮음(CHECK 없음, status 와 마찬가지로 server 화이트리스트로 검증).
     name        TEXT NOT NULL DEFAULT '',
     severity    TEXT NOT NULL DEFAULT '',
     summary     TEXT NOT NULL DEFAULT '',
     evidence    TEXT NOT NULL DEFAULT '',
     worker      TEXT NOT NULL DEFAULT '',
     asset_ids   JSONB NOT NULL DEFAULT '[]',
-    -- 处置状态：pending 待处理 / in_progress 处理中 / confirmed 已确认 / resolved 已处理 / fixed 已修复 /
-    -- false_positive 误报 / ignored 忽略 / duplicate 重复 / risk_accepted 风险接受。
-    -- 取值不加 CHECK：旧库靠下面的 ALTER 补列,CHECK 无法回填,统一由 server 侧白名单校验。
+    -- 처리 상태: pending 처리 대기 / in_progress 처리 중 / confirmed 확인됨 / resolved 처리됨 / fixed 수정됨 /
+    -- false_positive 오탐 / ignored 무시 / duplicate 중복 / risk_accepted 위험 수용.
+    -- 값에 CHECK 없음: 기존 DB 는 아래 ALTER 로 열을 보강하는데 CHECK 는 백필할 수 없으므로, 모두 server 측 화이트리스트로 검증한다.
     status      TEXT NOT NULL DEFAULT 'pending',
-    -- 漏洞详细报告(Markdown)；默认空,仅详情页读取/展示,不进列表接口以免 payload 膨胀。
+    -- 취약점 상세 보고서(Markdown). 기본값 비어 있음, 상세 페이지에서만 읽고/표시하며 payload 가 커지지 않도록 목록 API 에는 넣지 않는다.
     report      TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1135,10 +1135,10 @@ ALTER TABLE findings ADD COLUMN IF NOT EXISTS report TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_findings_task ON findings(task_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_time ON findings(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status, created_at DESC);
--- 「按资产」视图靠 asset_ids @> '[<id>]' 反查发现,没有这个 GIN 索引就是全表扫。
+-- 「자산별」 보기는 asset_ids @> '[<id>]' 로 발견을 역조회하므로, 이 GIN 인덱스가 없으면 전체 테이블 스캔이 된다.
 CREATE INDEX IF NOT EXISTS idx_findings_asset_ids ON findings USING GIN(asset_ids jsonb_path_ops);
 
--- 手动复测属于独立会话；结论与原漏洞处置状态分开保存。
+-- 수동 재검증은 독립 세션이다. 결론은 원래 취약점의 처리 상태와 따로 저장한다.
 CREATE TABLE IF NOT EXISTS finding_retests (
     id BIGSERIAL PRIMARY KEY,
     finding_id BIGINT NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
@@ -1158,10 +1158,10 @@ CREATE INDEX IF NOT EXISTS idx_finding_retests_history ON finding_retests(findin
 CREATE UNIQUE INDEX IF NOT EXISTS idx_finding_retests_active ON finding_retests(finding_id)
     WHERE status IN ('pending','running');
 
--- 删除会话保留复测记录，同时解除尚未结束的复测占用。
+-- 세션을 삭제해도 재검증 기록은 남기고, 아직 끝나지 않은 재검증 점유는 해제한다.
 CREATE OR REPLACE FUNCTION stop_deleted_conversation_retest() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE finding_retests SET status='stopped', error='复测会话已删除', finished_at=now()
+    UPDATE finding_retests SET status='stopped', error='재검증 세션이 삭제됨', finished_at=now()
     WHERE conversation_id=OLD.id AND status IN ('pending','running');
     RETURN OLD;
 END;
@@ -1204,7 +1204,7 @@ CREATE INDEX IF NOT EXISTS idx_finding_traffic_order ON finding_traffic_bindings
 CREATE INDEX IF NOT EXISTS idx_finding_traffic_snapshot ON finding_traffic_bindings(snapshot_id);
 
 -- =====================================================================
--- M. 后端日志持久化
+-- M. 백엔드 로그 영속화
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS server_logs (
     id         BIGSERIAL PRIMARY KEY,
@@ -1259,14 +1259,14 @@ ALTER TABLE side_question_sessions ADD COLUMN IF NOT EXISTS memory JSONB NOT NUL
 ALTER TABLE side_question_requests ADD COLUMN IF NOT EXISTS context_info JSONB NOT NULL DEFAULT '{}';
 
 -- =====================================================================
--- 资产拦截规则（全局黑名单）
--- 独立于 §K 命令拦截(intercept_rules)：intercept_rules 匹配工具名/入参文本，
--- 这张表匹配「目标资产」——全等/模糊的域名·IP·URL 以及 CIDR 网段。
--- 仅存规则；具体的匹配/拦截逻辑在别处实现。
--- kind 七种：
---   exact_domain / exact_ip / exact_url  —— 全等匹配
---   fuzzy_domain / fuzzy_ip / fuzzy_url  —— 模糊匹配
---   cidr                                 —— CIDR 网段
+-- 자산 차단 규칙(전역 블랙리스트)
+-- §K 명령 차단(intercept_rules)과 별개: intercept_rules 는 도구 이름/입력 텍스트를 매칭하고,
+-- 이 테이블은 「대상 자산」을 매칭한다 — 완전 일치/퍼지 도메인·IP·URL 과 CIDR 대역.
+-- 규칙만 저장한다. 실제 매칭/차단 로직은 다른 곳에 구현되어 있다.
+-- kind 일곱 가지:
+--   exact_domain / exact_ip / exact_url  — 완전 일치
+--   fuzzy_domain / fuzzy_ip / fuzzy_url  — 퍼지 매칭
+--   cidr                                 — CIDR 대역
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS asset_intercept_rules (
     id          BIGSERIAL PRIMARY KEY,
@@ -1289,12 +1289,12 @@ CREATE TRIGGER trg_asset_intercept_rules_upd BEFORE UPDATE ON asset_intercept_ru
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- =====================================================================
--- 任务级资产拦截/允许规则
--- 与全局 asset_intercept_rules 同构（kind/pattern/note/enabled），但按 task_id
--- 关联、随任务级联删除；创建任务时录入、任务详情里可编辑。
--- action: 'block'=拦截(禁止测试)  'allow'=允许(白名单)。
--- 执行判定：先按 拦截规则(全局 ∪ 任务block) 匹配，命中即禁止；未命中且该任务存在
--- 启用的 allow 规则时，须命中某条 allow 才放行，否则「不允许测试」。
+-- 작업 단위 자산 차단/허용 규칙
+-- 전역 asset_intercept_rules 와 같은 구조(kind/pattern/note/enabled)지만 다음 열로 작업에 연결된다: task_id
+-- 작업과 함께 연쇄 삭제된다. 작업 생성 시 입력하고 작업 상세에서 편집할 수 있다.
+-- action: 'block'=차단(테스트 금지)  'allow'=허용(화이트리스트).
+-- 실행 판정: 먼저 차단 규칙(전역 ∪ 작업 block)으로 매칭해 적중하면 금지. 적중하지 않았고 해당 작업에
+-- 활성화된 allow 규칙이 있으면 그중 하나에 적중해야 통과, 아니면 「테스트 불허」.
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS task_intercept_rules (
     id          BIGSERIAL PRIMARY KEY,
@@ -1311,35 +1311,35 @@ CREATE TABLE IF NOT EXISTS task_intercept_rules (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_task_intercept_task ON task_intercept_rules(task_id);
--- 补旧库(本会话早前建过该表、无 action 列)：加列(带 IF NOT EXISTS)。
+-- 기존 DB 보강(이 세션 초기에 이 테이블을 만들었는데 action 열이 없음): 열 추가(IF NOT EXISTS 포함).
 ALTER TABLE task_intercept_rules ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'block';
 DROP TRIGGER IF EXISTS trg_task_intercept_rules_upd ON task_intercept_rules;
 CREATE TRIGGER trg_task_intercept_rules_upd BEFORE UPDATE ON task_intercept_rules
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- =====================================================================
--- M. 漏洞 IM 推送
+-- M. 취약점 IM 푸시
 --
--- 三张表刻意分开，核心是**爆炸半径**：写漏洞的那个事务(RecordFindingTx，
--- 持任务行锁)只允许做一次盲 INSERT，不读渠道表、不跑用户的过滤规则。否则
--- 一条配错的 webhook 过滤条件就能污染/中止事务，导致漏洞存不进去。
+-- 세 테이블을 일부러 나눴고, 핵심은 **폭발 반경**이다: 취약점을 쓰는 그 트랜잭션(RecordFindingTx,
+-- 작업 행 잠금 보유)은 블라인드 INSERT 한 번만 허용하며, 채널 테이블을 읽거나 사용자 필터 규칙을 돌리지 않는다. 그렇지 않으면
+-- 잘못 설정된 webhook 필터 조건 하나가 트랜잭션을 오염/중단시켜 취약점이 저장되지 않을 수 있다.
 --
---   notification_channels   渠道实例配置(可变、含凭据、UI 管理)
---   notification_events     事件事实(写漏洞事务内盲插，含渲染快照)
---   notification_deliveries 投递任务(事务外 fan-out 产生，承载状态/重试/批次)
+--   notification_channels   채널 인스턴스 설정(가변, 자격 증명 포함, UI 관리)
+--   notification_events     이벤트 사실(취약점 쓰기 트랜잭션 안에서 블라인드 삽입, 렌더링 스냅샷 포함)
+--   notification_deliveries 전송 작업(트랜잭션 밖 fan-out 으로 생성, 상태/재시도/배치 담당)
 -- =====================================================================
 
--- 渠道实例：同一 kind 可配任意多个(如「应急群」「日常群」各一个钉钉机器人)。
--- kind 取值由 server 侧白名单校验，不加 CHECK：与 findings.status 同理，
--- 后续加渠道不应要求改表结构。
+-- 채널 인스턴스: 같은 kind 를 여러 개 설정할 수 있다(예: 「긴급 그룹」「일상 그룹」에 DingTalk 봇 하나씩).
+-- kind 값은 server 측 화이트리스트로 검증하며 CHECK 를 두지 않는다: findings.status 와 같은 이유로,
+-- 나중에 채널을 추가할 때 테이블 구조를 바꾸지 않아도 되게 한다.
 CREATE TABLE IF NOT EXISTS notification_channels (
     id           BIGSERIAL PRIMARY KEY,
     name         TEXT NOT NULL,
-    -- dingtalk 钉钉 / feishu 飞书 / wecom 企业微信 / webhook 通用 / telegram / email
+    -- dingtalk DingTalk / feishu Feishu / wecom WeCom / webhook 범용 / telegram / email
     kind         TEXT NOT NULL,
     enabled      BOOLEAN NOT NULL DEFAULT true,
-    -- 凭据(明文存储，UI 掩码回显；见 server 侧 maskChannelSecrets)。六种渠道字段差异极大，
-    -- 统一 JSONB + Go 侧按 kind 严格校验，避免为每渠道加一堆 NULL 列：
+    -- 자격 증명(평문 저장, UI 는 마스킹해 표시. server 측 maskChannelSecrets 참고). 여섯 채널의 필드 차이가 매우 커서,
+    -- JSONB 로 통일하고 Go 측에서 kind 별로 엄격히 검증해 채널마다 NULL 열을 잔뜩 추가하지 않는다:
     --   dingtalk {webhook,secret}
     --   feishu   {webhook,secret}
     --   wecom    {webhook}
@@ -1347,16 +1347,16 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     --   telegram {bot_token,chat_id,base_url}
     --   email    {host,port,username,password,from,to[],tls}
     config       JSONB NOT NULL DEFAULT '{}',
-    -- 推送时机：realtime 命中即推 / digest 进批次按全局周期汇总成一条。
+    -- 푸시 시점: realtime 적중 즉시 푸시 / digest 배치에 넣어 전역 주기로 한 건으로 요약.
     mode         TEXT NOT NULL DEFAULT 'realtime',
-    -- 过滤条件，字段全部可选(缺省=不过滤)：
+    -- 필터 조건, 필드는 모두 선택 사항(생략=필터 없음):
     --   min_severity       ''|low|medium|high|critical
-    --   task_ids/asset_ids 空数组=不限；非空则须交集非空
-    --   vulnclass_include/exclude 关键词数组(大小写不敏感子串)；include 空=全收
-    --   on_status_change   bool，仅 realtime 模式有意义
+    --   task_ids/asset_ids 빈 배열=제한 없음. 비어 있지 않으면 교집합이 있어야 함
+    --   vulnclass_include/exclude 키워드 배열(대소문자 구분 없는 부분 문자열). include 비어 있으면=모두 수신
+    --   on_status_change   bool, realtime 모드에서만 의미 있음
     filter       JSONB NOT NULL DEFAULT '{}',
-    -- 每分钟投递上限；0=不限流。默认 20 对齐钉钉/企微官方硬限。
-    -- 超限不丢消息，只把投递推迟到下一个 tick。
+    -- 분당 전송 상한. 0=속도 제한 없음. 기본값 20 은 DingTalk/WeCom 공식 하드 제한에 맞춘 값.
+    -- 상한을 넘어도 메시지를 버리지 않고 전송만 다음 tick 으로 미룬다.
     rate_per_min INTEGER NOT NULL DEFAULT 20,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -1365,45 +1365,45 @@ DROP TRIGGER IF EXISTS trg_notification_channels_upd ON notification_channels;
 CREATE TRIGGER trg_notification_channels_upd BEFORE UPDATE ON notification_channels
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- 事件事实。由 RecordFindingTx / 状态变更事务**同事务**写入，保证「漏洞落库」
--- 与「推送任务存在」原子一致——不存在提交成功但没入队、消息永久丢失的窗口。
--- snapshot 刻意冗余：漏洞事后会被改名/改级别/改状态，推送内容应反映「事发当时」，
--- 且 fan-out 与渲染不必回查 findings/tasks/assets 多张表。
--- finding 删除后事件不级联删除：与 findings 表「任务删除仍独立留存」的语义一致。
+-- 이벤트 사실. RecordFindingTx / 상태 변경 트랜잭션이 **같은 트랜잭션** 안에서 써서 「취약점 저장」과
+-- 「푸시 작업 존재」의 원자적 일관성을 보장한다 — 커밋은 성공했는데 큐에 들어가지 않아 메시지가 영구히 사라지는 구간이 없다.
+-- snapshot 은 일부러 중복 저장한다: 취약점은 나중에 이름/등급/상태가 바뀔 수 있으므로 푸시 내용은 「발생 당시」를 반영해야 하고,
+-- fan-out 과 렌더링이 findings/tasks/assets 여러 테이블을 다시 조회할 필요도 없다.
+-- finding 이 삭제돼도 이벤트는 연쇄 삭제되지 않는다: findings 테이블의 「작업이 삭제돼도 독립적으로 남는다」는 의미와 같다.
 CREATE TABLE IF NOT EXISTS notification_events (
     id         BIGSERIAL PRIMARY KEY,
     -- finding_created | finding_status_changed
     kind       TEXT NOT NULL,
     finding_id BIGINT NOT NULL,
     snapshot   JSONB NOT NULL,
-    -- fan-out 幂等标记：dispatcher 按此列取待分派事件，处理完置 true。
-    -- 用列而非删行，以便投递历史能回溯到事件。
+    -- fan-out 멱등 표시: dispatcher 가 이 열로 분배 대기 이벤트를 가져가고, 처리가 끝나면 true 로 둔다.
+    -- 행을 지우지 않고 열을 쓰는 것은 전송 이력을 이벤트까지 거슬러 추적하기 위해서다.
     fanned_out BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_notification_events_pending
     ON notification_events(id) WHERE NOT fanned_out;
 
--- 投递任务：一条事件 × 一个启用渠道 = 一行。fan-out 在事务外做，所以渠道
--- 后开不会补历史(与 agent_triggers 的「迟开 trigger 不补历史」语义一致，
--- 避免启用渠道时一次性刷屏历史积压)。
--- channel_id 级联删除：渠道配置都没了，其投递历史无意义。
+-- 전송 작업: 이벤트 하나 × 활성 채널 하나 = 한 행. fan-out 은 트랜잭션 밖에서 하므로 채널을
+-- 나중에 켜면 이력을 보충하지 않는다(agent_triggers 의 「늦게 켠 trigger 는 이력을 보충하지 않는다」는 의미와 같으며,
+-- 채널을 켤 때 밀린 이력이 한꺼번에 쏟아지는 것을 막는다).
+-- channel_id 연쇄 삭제: 채널 설정이 없어지면 그 전송 이력은 의미가 없다.
 CREATE TABLE IF NOT EXISTS notification_deliveries (
     id          BIGSERIAL PRIMARY KEY,
     event_id    BIGINT NOT NULL REFERENCES notification_events(id) ON DELETE CASCADE,
     channel_id  BIGINT NOT NULL REFERENCES notification_channels(id) ON DELETE CASCADE,
-    -- pending 待发 / sent 已发 / failed 重试耗尽(可手动重发) / skipped 渠道停用或批次取消
-    -- pending 待发 / sending 已被某 dispatcher 领取(租约未到期) / sent 已发 /
-    -- failed 重试耗尽或永久失败(可手动重发) / skipped 渠道停用。取值不加 CHECK，
-    -- 与 findings.status 同理，由 server 侧白名单校验。
+    -- pending 전송 대기 / sent 전송됨 / failed 재시도 소진(수동 재전송 가능) / skipped 채널 비활성 또는 배치 취소
+    -- pending 전송 대기 / sending 어떤 dispatcher 가 가져감(임대 미만료) / sent 전송됨 /
+    -- failed 재시도 소진 또는 영구 실패(수동 재전송 가능) / skipped 채널 비활성. 값에 CHECK 없음,
+    -- findings.status 와 같은 이유로 server 측 화이트리스트로 검증.
     state       TEXT NOT NULL DEFAULT 'pending',
     attempts    INTEGER NOT NULL DEFAULT 0,
-    -- 兼作「下次可领取时间」与「租约到期时间」：领取时把它推到未来即构成租约，
-    -- 于是「租约未到期」与「未到重试时间」共用同一个条件表达，不需要额外的
-    -- lease_until 列。进程崩溃留下的 sending 行会因租约到期被下一轮重新领取。
+    -- 「다음 가져갈 수 있는 시각」과 「임대 만료 시각」을 겸한다: 가져갈 때 이 값을 미래로 밀면 곧 임대가 되므로,
+    -- 「임대 미만료」와 「재시도 시각 미도래」가 같은 조건식을 공유해 별도의
+    -- lease_until 열이 필요 없다. 프로세스가 죽어 남은 sending 행은 임대가 만료되면 다음 회차에 다시 가져간다.
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_error  TEXT NOT NULL DEFAULT '',
-    -- digest 模式同批次共享；realtime 恒为 NULL。整批渲染成一条消息后一起置 sent。
+    -- digest 모드는 같은 배치를 공유하고 realtime 은 항상 NULL. 배치 전체를 한 메시지로 렌더링한 뒤 함께 sent 로 둔다.
     batch_id    BIGINT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     sent_at     TIMESTAMPTZ
@@ -1419,9 +1419,9 @@ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_channel
 
 -- =====================================================================
 -- N. Security Intelligence Hub (C01)
--- 所有表都带 tenant_id：首期固定 'default'，为后续多租户预留（ADR-0005）。
--- 外部导入内容一律先落 sec_rule_imports（隔离区），审批通过后才进入
--- sec_detection_rules 的正式状态机。
+-- 모든 테이블에 tenant_id 가 있다: 1단계는 'default' 고정, 이후 멀티 테넌트를 위해 남겨 둠(ADR-0005).
+-- 외부에서 가져온 내용은 모두 먼저 sec_rule_imports(격리 구역)에 넣고, 승인을 통과한 뒤에야
+-- sec_detection_rules 의 정식 상태 머신에 들어간다.
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS sec_sources (
     id          BIGSERIAL PRIMARY KEY,
@@ -1442,23 +1442,23 @@ CREATE TABLE IF NOT EXISTS sec_sources (
 DROP TRIGGER IF EXISTS trg_sec_sources_upd ON sec_sources;
 CREATE TRIGGER trg_sec_sources_upd BEFORE UPDATE ON sec_sources
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
--- 补旧库:TAXII 2.1 源类型。内联 CHECK 的自动约束名固定为 sec_sources_source_type_check。
+-- 기존 DB 보강: TAXII 2.1 소스 유형. 인라인 CHECK 의 자동 제약 이름은 sec_sources_source_type_check 로 고정.
 DO $$
 BEGIN
     ALTER TABLE sec_sources DROP CONSTRAINT IF EXISTS sec_sources_source_type_check;
     ALTER TABLE sec_sources ADD CONSTRAINT sec_sources_source_type_check
         CHECK (source_type IN ('git','http','file','manual','taxii','misp'));
 END $$;
--- 自动同步:0=关闭;>0=每隔 N 秒由调度器拉取一次(http/taxii)。
+-- 자동 동기화: 0=끔, >0=스케줄러가 N 초마다 한 번 가져옴(http/taxii).
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS default_format TEXT NOT NULL DEFAULT 'auto';
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS sync_interval_seconds INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS last_synced_at TIMESTAMPTZ;
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS last_sync_status TEXT NOT NULL DEFAULT '';
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS last_sync_error TEXT NOT NULL DEFAULT '';
--- 增量游标:TAXII 拉取成功后写入本次 run 的开始时间,下次作为 added_after。
+-- 증분 커서: TAXII 가져오기 성공 후 이번 run 의 시작 시각을 기록하고, 다음번 added_after 로 쓴다.
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS cursor_at TIMESTAMPTZ;
--- 拉取凭据:MISP 的 API key 原样放进 Authorization 头;TAXII 2.1 作为 Bearer token。
--- 只写不读:接口返回 auth_token_set 布尔值,永不回显明文。
+-- 가져오기 자격 증명: MISP 의 API key 는 그대로 Authorization 헤더에 넣고, TAXII 2.1 은 Bearer token 으로 쓴다.
+-- 쓰기 전용: API 는 auth_token_set 불린 값만 반환하고 평문은 절대 다시 보여 주지 않는다.
 ALTER TABLE sec_sources ADD COLUMN IF NOT EXISTS auth_token TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS sec_source_sync_runs (

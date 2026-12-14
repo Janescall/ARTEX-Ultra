@@ -1,44 +1,44 @@
-# 04 — API Spec（Phase 1 已落地）
+# 04 — API Spec(Phase 1 적용 완료)
 
-统一前缀 `/api/v1/security`，全部走现有 JWT 鉴权（`server.requireAuth`）。写操作的 actor 取自 `X-Artex-Actor` 头，缺省 `admin`。
+통일 접두사 `/api/v1/security`, 모두 기존 JWT 인증(`server.requireAuth`)을 거친다. 쓰기 작업의 actor 는 `X-Artex-Actor` 헤더에서 가져오며 기본값은 `admin`.
 
-| 方法 | 路径 | 说明 |
+| 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/sources` | 列出情报源 |
-| POST | `/sources` | 登记情报源（名称冲突 409） |
-| POST | `/sources/{id}/enabled` | 启用/停用 |
-| POST | `/sources/{id}/sync` | 以操作者提供的文档批次启动一次同步运行 |
-| GET | `/sources/{id}/sync-runs` | 同步运行历史 |
-| POST | `/rules/import` | 导入单份 Sigma 文档到隔离区 |
-| GET | `/imports?status=` | 隔离区列表（`pending`/`promoted`/`rejected`） |
-| POST | `/imports/{id}/promote` | 提升为规则版本（重校验，一次性） |
-| POST | `/imports/{id}/reject` | 拒绝（必须给理由） |
-| GET | `/rules?status=` | 规则列表 |
-| GET | `/rules/{id}` | 规则详情 + 版本列表 |
-| GET | `/rules/{id}/versions/{version}` | 单版本正文 |
-| POST | `/rules/{id}/transition` | 状态迁移（非法迁移 409） |
-| POST | `/rules/{id}/rollback` | 回滚到指定版本（追加新版本） |
-| GET | `/indicators?type=` | IOC 列表 |
-| POST | `/indicators/import` | 批量导入/刷新 IOC |
-| POST | `/stix/import` | 导入 STIX 2.1 bundle（对象级隔离 + IOC 归一化） |
-| GET | `/stix/objects?status=` | STIX 对象隔离区（`accepted`/`rejected`） |
-| GET | `/releases/{id}/package` | 签名发布包，供节点验签后加载 |
-| POST | `/validation/runs/{id}/import` | CSV / JSONL / Syslog 导出导入（按行返回拒绝原因） |
-| POST | `/validation/runs/{id}/cancel` | 中止运行（必须给原因，重复中止 409） |
+| GET | `/sources` | 인텔리전스 소스 목록 |
+| POST | `/sources` | 인텔리전스 소스 등록(이름 충돌 시 409) |
+| POST | `/sources/{id}/enabled` | 활성화/비활성화 |
+| POST | `/sources/{id}/sync` | 조작자가 제공한 문서 묶음으로 동기화 실행 1회 시작 |
+| GET | `/sources/{id}/sync-runs` | 동기화 실행 이력 |
+| POST | `/rules/import` | Sigma 문서 한 건을 격리 구역으로 가져오기 |
+| GET | `/imports?status=` | 격리 구역 목록(`pending`/`promoted`/`rejected`) |
+| POST | `/imports/{id}/promote` | 규칙 버전으로 승격(재검증, 1회성) |
+| POST | `/imports/{id}/reject` | 거부(사유 필수) |
+| GET | `/rules?status=` | 규칙 목록 |
+| GET | `/rules/{id}` | 규칙 상세 + 버전 목록 |
+| GET | `/rules/{id}/versions/{version}` | 단일 버전 본문 |
+| POST | `/rules/{id}/transition` | 상태 전이(부적법 전이 시 409) |
+| POST | `/rules/{id}/rollback` | 지정 버전으로 롤백(새 버전 추가) |
+| GET | `/indicators?type=` | IOC 목록 |
+| POST | `/indicators/import` | IOC 일괄 가져오기/갱신 |
+| POST | `/stix/import` | STIX 2.1 bundle 가져오기(객체 단위 격리 + IOC 정규화) |
+| GET | `/stix/objects?status=` | STIX 객체 격리 구역(`accepted`/`rejected`) |
+| GET | `/releases/{id}/package` | 서명된 배포 묶음, 노드가 서명 검증 후 로드 |
+| POST | `/validation/runs/{id}/import` | CSV / JSONL / Syslog 내보내기 가져오기(행별 거부 사유 반환) |
+| POST | `/validation/runs/{id}/cancel` | 실행 중단(사유 필수, 중복 중단 시 409) |
 
-## 错误语义
+## 오류 의미
 
-| 状态码 | 场景 |
+| 상태 코드 | 상황 |
 |---|---|
-| 400 | 请求体不合法、未知枚举值、内容超限、IOC 规范化失败 |
-| 404 | 源 / 导入 / 规则 / 版本不存在 |
-| 409 | 源重名、状态迁移非法、重复提升 |
-| 500 | 数据库故障（不吞错，原样返回） |
+| 400 | 요청 본문 부적합, 알 수 없는 열거 값, 내용 크기 초과, IOC 정규화 실패 |
+| 404 | 소스 / 가져오기 / 규칙 / 버전이 존재하지 않음 |
+| 409 | 소스 이름 중복, 부적법 상태 전이, 중복 승격 |
+| 500 | 데이터베이스 장애(오류를 삼키지 않고 그대로 반환) |
 
-## 安全约束
+## 보안 제약
 
-- Sigma 文档大小上限 `security/intel.MaxSigmaBytes`（256 KiB），在 handler 与解析器双层校验。
-- STIX bundle 上限 `security/intel.MaxStixBytes`（2 MiB）/ 5000 对象；对象级失败只隔离该对象，
-  并保留拒绝原因，不会丢弃整包。
-- 隔离区列表不返回正文，只有详情路径读取内容。
-- 不存在任何"直接写 active"的入口：`active` 只能经 `validated → approved → active`。
+- Sigma 문서 크기 상한 `security/intel.MaxSigmaBytes`(256 KiB), handler 와 파서 두 계층에서 검증.
+- STIX bundle 상한 `security/intel.MaxStixBytes`(2 MiB) / 객체 5000개. 객체 단위 실패는 해당 객체만 격리하고
+  거부 사유를 보존하며, 묶음 전체를 버리지 않는다.
+- 격리 구역 목록은 본문을 돌려주지 않으며, 상세 경로에서만 내용을 읽는다.
+- "active 로 직접 쓰는" 진입점은 어디에도 없다: `active` 는 `validated → approved → active` 를 거쳐야만 된다.
